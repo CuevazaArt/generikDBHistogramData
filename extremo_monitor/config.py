@@ -38,9 +38,18 @@ class SurvivalFilter:
     excluded_symbols: List[str] = field(
         default_factory=lambda: [
             # Stablecoins – strategy does not apply
-            "USDT", "USDC", "BUSD", "TUSD", "FDUSD", "DAI", "EURI", "USDD",
+            "USDT",
+            "USDC",
+            "BUSD",
+            "TUSD",
+            "FDUSD",
+            "DAI",
+            "EURI",
+            "USDD",
             # Wrapped / pegged
-            "WBTC", "WETH", "STETH",
+            "WBTC",
+            "WETH",
+            "STETH",
         ]
     )
 
@@ -51,13 +60,9 @@ class PositionConfig:
 
     max_positions: int = 50
     # Ladder distribution (must sum to 1.0)
-    ladder_pcts: List[float] = field(
-        default_factory=lambda: [0.40, 0.30, 0.20, 0.10]
-    )
+    ladder_pcts: List[float] = field(default_factory=lambda: [0.40, 0.30, 0.20, 0.10])
     # Ladder price discounts from entry (cumulative)
-    ladder_discounts: List[float] = field(
-        default_factory=lambda: [0.00, 0.15, 0.30, 0.45]
-    )
+    ladder_discounts: List[float] = field(default_factory=lambda: [0.00, 0.15, 0.30, 0.45])
     # Take-profit levels: (fraction_to_close, target_multiplier)
     take_profits: List[tuple] = field(
         default_factory=lambda: [

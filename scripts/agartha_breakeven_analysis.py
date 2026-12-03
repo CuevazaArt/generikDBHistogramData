@@ -10,6 +10,7 @@ Genera:
   - breakeven_summary.md (tabla por symbol + agregado)
   - breakeven_distribution.png (scatter cross-symbol + boxplot por bin)
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,6 +24,7 @@ from typing import Dict, List, Tuple
 
 try:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
@@ -126,8 +128,10 @@ def main() -> int:
         fh.write("| Symbol | Best return | Best be | Best trailing | Best offset |\n")
         fh.write("|---|---:|---:|---:|---:|\n")
         for r in sorted(rows, key=lambda x: -x["BEST_return"]):
-            fh.write(f"| {r['symbol']} | {r['BEST_return']:+.2f}% | "
-                     f"{r['BEST_be']:.1f} | {r['BEST_trailing']:.1f}% | {r['BEST_offset']:.1f}% |\n")
+            fh.write(
+                f"| {r['symbol']} | {r['BEST_return']:+.2f}% | "
+                f"{r['BEST_be']:.1f} | {r['BEST_trailing']:.1f}% | {r['BEST_offset']:.1f}% |\n"
+            )
 
         # Conteo: en cuantos symbols el best be es 0 vs >0?
         be_zero_count = sum(1 for r in rows if r["BEST_be"] == 0)
@@ -137,7 +141,7 @@ def main() -> int:
         fh.write(f"- be=0 (sin lock): **{be_zero_count}** symbols\n")
         fh.write(f"- 0<be<50 (lock moderado): **{be_pos_count - be_high_count}** symbols\n")
         fh.write(f"- be>=50 (lock alto): **{be_high_count}** symbols\n")
-        fh.write(f"- be>0 total: **{be_pos_count}** de {len(rows)} ({be_pos_count/len(rows)*100:.0f}%)\n")
+        fh.write(f"- be>0 total: **{be_pos_count}** de {len(rows)} ({be_pos_count / len(rows) * 100:.0f}%)\n")
 
         fh.write(f"\n## Promedio de return por bin de breakeven (cross-symbol)\n\n")
         fh.write("| Symbol | " + " | ".join(bin_labels) + " |\n")
@@ -161,7 +165,7 @@ def main() -> int:
         for label in bin_labels:
             vals = agg[label]
             if vals:
-                fh.write(f"| {label} | {len(vals)} | {sum(vals)/len(vals):+.1f}% |\n")
+                fh.write(f"| {label} | {len(vals)} | {sum(vals) / len(vals):+.1f}% |\n")
 
         # Veredicto refinado
         fh.write(f"\n## Veredicto\n\n")
@@ -173,25 +177,31 @@ def main() -> int:
         fh.write(f"- **be 15-35: avg {bin_avgs.get('15-35', 0):+.1f}%** ← VALLE: el peor bin global.\n")
         fh.write(f"- be 35-65: avg **{bin_avgs.get('35-65', 0):+.1f}%** — sweet spot para mega-pumps.\n")
         fh.write(f"- be 65-100: avg **{bin_avgs.get('65-100', 0):+.1f}%**\n")
-        fh.write(f"- be 100-200: avg **{bin_avgs.get('100-200', 0):+.1f}%** — lock casi inactivo (equivale a be=0).\n\n")
-        fh.write(f"**Interpretacion**: el breakeven moderado (15-35%) **estorba** en Alpha — "
-                 f"se activa muy temprano y vende antes de capturar el pump completo. "
-                 f"En la practica conviene **be=0 (simple, default)** o **be alto >=50** "
-                 f"(lock que solo se activa si el activo dobla; protege capital en mega-pumps "
-                 f"como BSB +918% / UP +368% / BTW +215%). Evitar el rango medio.\n\n")
-        fh.write(f"**Recomendacion operativa**: para deploy inicial, usar **be=0** y dejar que "
-                 f"Optuna por simbolo decida si sube a be>=40. Nunca usar be intermedio (15-35) "
-                 f"por defecto — empiricamente es el peor.\n\n")
+        fh.write(
+            f"- be 100-200: avg **{bin_avgs.get('100-200', 0):+.1f}%** — lock casi inactivo (equivale a be=0).\n\n"
+        )
+        fh.write(
+            f"**Interpretacion**: el breakeven moderado (15-35%) **estorba** en Alpha — "
+            f"se activa muy temprano y vende antes de capturar el pump completo. "
+            f"En la practica conviene **be=0 (simple, default)** o **be alto >=50** "
+            f"(lock que solo se activa si el activo dobla; protege capital en mega-pumps "
+            f"como BSB +918% / UP +368% / BTW +215%). Evitar el rango medio.\n\n"
+        )
+        fh.write(
+            f"**Recomendacion operativa**: para deploy inicial, usar **be=0** y dejar que "
+            f"Optuna por simbolo decida si sube a be>=40. Nunca usar be intermedio (15-35) "
+            f"por defecto — empiricamente es el peor.\n\n"
+        )
         fh.write(f"Distribucion del best be (n={len(rows)} symbols):\n")
-        fh.write(f"- be=0: **{be_zero_count}** symbols ({be_zero_count/len(rows)*100:.0f}%)\n")
+        fh.write(f"- be=0: **{be_zero_count}** symbols ({be_zero_count / len(rows) * 100:.0f}%)\n")
         fh.write(f"- 0<be<50: **{be_pos_count - be_high_count}** symbols\n")
-        fh.write(f"- be>=50: **{be_high_count}** symbols ({be_high_count/len(rows)*100:.0f}%)\n")
+        fh.write(f"- be>=50: **{be_high_count}** symbols ({be_high_count / len(rows) * 100:.0f}%)\n")
 
     # Plot
     if plt is not None and np is not None:
         all_be = []
         all_ret = []
-        for sym, trials in per_symbol.items():
+        for _sym, trials in per_symbol.items():
             for be, _, _, _, ret in trials:
                 all_be.append(be)
                 all_ret.append(ret * 100)

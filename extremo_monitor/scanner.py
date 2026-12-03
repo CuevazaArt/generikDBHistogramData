@@ -12,19 +12,19 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 import sqlite3
-from typing import Dict, List, Tuple
+import sys
+from typing import List, Tuple
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from extremo_monitor.config import MonitorConfig
-from extremo_monitor.detector import evaluate_extreme, passes_survival_filter, ExtremeResult
-
+from extremo_monitor.detector import ExtremeResult, evaluate_extreme, passes_survival_filter
 
 # ---------------------------------------------------------------------------
 # DB helpers (thin wrappers around db.py conventions)
 # ---------------------------------------------------------------------------
+
 
 def _connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=30)
@@ -70,9 +70,7 @@ def list_usdt_symbols(db_path: str, quote: str = "USDT") -> List[str]:
     return symbols
 
 
-def fetch_daily_klines(
-    db_path: str, symbol: str
-) -> Tuple[List[float], List[int], List[float]]:
+def fetch_daily_klines(db_path: str, symbol: str) -> Tuple[List[float], List[int], List[float]]:
     """Fetch daily closes, timestamps, and volumes for *symbol*.
 
     If native ``1d`` klines are not available, aggregates from smaller
@@ -155,6 +153,7 @@ def estimate_listing_days(timestamps: List[int]) -> int:
 # Scanner
 # ---------------------------------------------------------------------------
 
+
 def scan_all(
     config: MonitorConfig | None = None,
     db_path: str | None = None,
@@ -184,7 +183,7 @@ def scan_all(
 
     for i, sym in enumerate(symbols):
         if verbose and (i + 1) % 10 == 0:
-            print(f"  [{i+1}/{len(symbols)}] procesando {sym}...")
+            print(f"  [{i + 1}/{len(symbols)}] procesando {sym}...")
 
         closes, timestamps, volumes = fetch_daily_klines(db_path, sym)
         if len(closes) < 30:
@@ -196,9 +195,7 @@ def scan_all(
         # Survival filter — volume is in base asset, multiply by close for USD
         listing_days = estimate_listing_days(timestamps)
         vol_24h_usd = (volumes[-1] * closes[-1]) if volumes and closes else 0.0
-        ok, reason = passes_survival_filter(
-            sym, vol_24h_usd, listing_days, config.survival
-        )
+        ok, reason = passes_survival_filter(sym, vol_24h_usd, listing_days, config.survival)
         if not ok:
             skipped += 1
             if verbose:
@@ -226,6 +223,7 @@ def scan_all(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _print_table(results: List[ExtremeResult], top: int = 30) -> None:
     """Pretty-print a summary table of extreme results."""
     shown = results[:top]
@@ -241,9 +239,7 @@ def _print_table(results: List[ExtremeResult], top: int = 30) -> None:
     for r in shown:
         dd_signal = next((s for s in r.signals if s.name == "drawdown_ath"), None)
         dd_str = f"{dd_signal.value:.1%}" if dd_signal else "-"
-        flags = " ".join(
-            ("[X]" if s.active else "[ ]") for s in r.signals
-        )
+        flags = " ".join(("[X]" if s.active else "[ ]") for s in r.signals)
         action = ">> SI" if r.actionable else "    -"
         print(
             f"{r.symbol:<14} {r.score:>6.0%} {r.confluence:>5}/5 {action}  "
@@ -253,24 +249,62 @@ def _print_table(results: List[ExtremeResult], top: int = 30) -> None:
     # Legend
     actionable_count = sum(1 for r in results if r.actionable)
     print(sep)
-    print(
-        f"Total escaneados: {len(results)} | "
-        f"Accionables (>=3 confluencia): {actionable_count}"
-    )
+    print(f"Total escaneados: {len(results)} | Accionables (>=3 confluencia): {actionable_count}")
     print("Senales: [X] activa  [ ] inactiva  [Drawdown | RSI | MA200 | Volumen | Percentil]")
 
 
 # Well-known symbols for quick scans when DISTINCT is too slow on large DBs
 DEFAULT_SYMBOLS = [
-    "BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT", "SOLUSDT",
-    "DOTUSDT", "DOGEUSDT", "AVAXUSDT", "LINKUSDT", "MATICUSDT", "UNIUSDT",
-    "LTCUSDT", "ATOMUSDT", "ETCUSDT", "XLMUSDT", "FILUSDT", "TRXUSDT",
-    "NEARUSDT", "APTUSDT", "AAVEUSDT", "ALGOUSDT", "FTMUSDT", "SANDUSDT",
-    "MANAUSDT", "AXSUSDT", "GALAUSDT", "THETAUSDT", "VETUSDT", "ICPUSDT",
-    "RUNEUSDT", "INJUSDT", "SUIUSDT", "SEIUSDT", "TIAUSDT", "OPUSDT",
-    "ARBUSDT", "LDOUSDT", "MKRUSDT", "GRTUSDT", "IMXUSDT", "APEUSDT",
-    "PEPEUSDT", "SHIBUSDT", "BONKUSDT", "WIFUSDT", "FLOKIUSDT",
-    "RENDERUSDT", "FETUSDT", "TAOUSDT",
+    "BTCUSDT",
+    "ETHUSDT",
+    "BNBUSDT",
+    "XRPUSDT",
+    "ADAUSDT",
+    "SOLUSDT",
+    "DOTUSDT",
+    "DOGEUSDT",
+    "AVAXUSDT",
+    "LINKUSDT",
+    "MATICUSDT",
+    "UNIUSDT",
+    "LTCUSDT",
+    "ATOMUSDT",
+    "ETCUSDT",
+    "XLMUSDT",
+    "FILUSDT",
+    "TRXUSDT",
+    "NEARUSDT",
+    "APTUSDT",
+    "AAVEUSDT",
+    "ALGOUSDT",
+    "FTMUSDT",
+    "SANDUSDT",
+    "MANAUSDT",
+    "AXSUSDT",
+    "GALAUSDT",
+    "THETAUSDT",
+    "VETUSDT",
+    "ICPUSDT",
+    "RUNEUSDT",
+    "INJUSDT",
+    "SUIUSDT",
+    "SEIUSDT",
+    "TIAUSDT",
+    "OPUSDT",
+    "ARBUSDT",
+    "LDOUSDT",
+    "MKRUSDT",
+    "GRTUSDT",
+    "IMXUSDT",
+    "APEUSDT",
+    "PEPEUSDT",
+    "SHIBUSDT",
+    "BONKUSDT",
+    "WIFUSDT",
+    "FLOKIUSDT",
+    "RENDERUSDT",
+    "FETUSDT",
+    "TAOUSDT",
 ]
 
 
@@ -279,13 +313,12 @@ def main() -> None:
     parser.add_argument("--db", default="klines.db", help="Path to klines.db")
     parser.add_argument("--top", type=int, default=30, help="Show top N results")
     parser.add_argument(
-        "--symbols", nargs="*", default=None,
-        help="Specific symbols to scan (default: top-50 well-known pairs)"
+        "--symbols",
+        nargs="*",
+        default=None,
+        help="Specific symbols to scan (default: top-50 well-known pairs)",
     )
-    parser.add_argument(
-        "--all", action="store_true",
-        help="Scan ALL USDT symbols in DB (slow on large DBs)"
-    )
+    parser.add_argument("--all", action="store_true", help="Scan ALL USDT symbols in DB (slow on large DBs)")
     args = parser.parse_args()
 
     if not os.path.isfile(args.db):
@@ -308,4 +341,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

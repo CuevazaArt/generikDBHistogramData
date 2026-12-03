@@ -98,7 +98,7 @@ def _build_service(tmp_path: Path):
 
 
 def test_R1_previous_run_marked_as_crash(tmp_path):
-    db, client, runner, service, sch = _build_service(tmp_path)
+    db, _client, _runner, service, _sch = _build_service(tmp_path)
 
     # Simulate a previous process that died without graceful stop.
     crashed_run_id = db.start_service_run(
@@ -154,7 +154,7 @@ def test_R1_no_open_runs_no_recovery_noise(tmp_path):
 def test_R2_recovery_resolves_pending_order_via_query(tmp_path):
     """A bot in awaiting_entry_fill whose order quietly filled while the
     process was down should transition to in_position on next start()."""
-    db, client, runner, service, sch = _build_service(tmp_path)
+    db, client, _runner, service, sch = _build_service(tmp_path)
 
     # Run once to place the entry (StubLiveClient does not auto-fill on place;
     # it fills on query_order when price <= limit).
@@ -216,7 +216,7 @@ def test_R2_recovery_resolves_pending_order_via_query(tmp_path):
 
 
 def test_R3_reconciler_polls_and_replays_missed_fill(tmp_path):
-    db, client, runner, service, sch = _build_service(tmp_path)
+    db, client, _runner, service, sch = _build_service(tmp_path)
     sch.enqueue_symbols(["FOOUSDT"], start_ts_ms=int(time.time() * 1000) - 60_000)
     service.start()
     service.tick_once()                  # places entry

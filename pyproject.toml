@@ -52,6 +52,9 @@ select = ["E", "F", "I", "W", "B", "UP", "RUF"]
 #   UP017: datetime.timezone.utc -> datetime.UTC; same deferral as UP006.
 #   UP035: deprecated typing imports; same deferral as UP006.
 ignore = ["E501", "B008", "UP007", "UP006", "UP017", "UP035"]
+# Typographic dashes and math symbols used in Spanish comments/docs
+# and statistical notation (sigma, multiplication). Keep them as-is.
+allowed-confusables = ["‑", "–", "σ", "×"]
 
 [tool.ruff.lint.per-file-ignores]
 # tests/ and scripts/ commonly mutate sys.path before importing (E402) and are
@@ -94,4 +97,17 @@ exclude = [
     "scripts/verify_klines_backup.py",
     "scripts/run_xrpusdt_2024_dorothy_strict.py",
     "scripts/launch_xrpusdt_2024_dorothy_pf_parallel.py",
+    # Already unformatted on main; excluded so this CI fix does not
+    # mass-reformat in-flight scripts and docs.
+    "docs/LIBRARY.md",
+    "scripts/agartha_batch_parallel.py",
+    "scripts/agartha_cluster_cli.py",
+    "scripts/agartha_cluster_smoke.py",
+    "scripts/agartha_study_report.py",
+    "scripts/agartha_walkforward.py",
+    "scripts/download_and_prepare_alpha.py",
+    "scripts/fetch_klines_to_parquet.py",
+    "scripts/run_agartha_bill_pilot.py",
+    "scripts/run_louise_ethusdt_pilot.py",
+    "scripts/run_louise_multi_compare.py",
 ]
