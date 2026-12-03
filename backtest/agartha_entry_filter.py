@@ -35,11 +35,11 @@ configurable and adds the other two layers.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Optional, Sequence, Tuple
 
 
-class GateOutcome(str, Enum):
+class GateOutcome(StrEnum):
     ARMED = "armed"
     BLOCKED_DONCHIAN = "blocked_donchian"
     BLOCKED_MACRO = "blocked_macro"

@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Tuple
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
@@ -207,5 +209,5 @@ def test_walk_forward_window_dataclass_is_frozen() -> None:
     w = WalkForwardWindow(
         train_start_ts=1, train_end_ts=2, test_start_ts=2, test_end_ts=3, fold_index=0
     )
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         w.fold_index = 99  # type: ignore[misc]

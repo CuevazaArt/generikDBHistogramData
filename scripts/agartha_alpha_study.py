@@ -19,6 +19,7 @@ Uso:
   python scripts/agartha_alpha_study.py --symbol PHAROS
   python scripts/agartha_alpha_study.py --symbol BILL --skip_download --skip_optuna
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,7 +65,9 @@ def _write_index(
     best_params: Dict[str, Any],
     best_value: float,
 ) -> None:
-    rel = lambda p: os.path.relpath(p, out_path.parent)
+    def rel(p):
+        return os.path.relpath(p, out_path.parent)
+
     lines = [
         f"# Alpha Study Index - {symbol} ({alpha_symbol})",
         "",
@@ -77,7 +80,7 @@ def _write_index(
         "",
         "## Optuna spectrum study",
         f"- Carpeta: [`{rel(study_dir)}`]({rel(study_dir)})",
-        f"- Best `total_return`: **{best_value*100:+.2f}%**",
+        f"- Best `total_return`: **{best_value * 100:+.2f}%**",
         "- Best params:",
     ]
     for k, v in best_params.items():
@@ -120,10 +123,8 @@ def main() -> int:
     parser.add_argument("--quote_order_qty_usdt", type=float, default=10.0)
     parser.add_argument("--trials", type=int, default=100)
     parser.add_argument("--extreme", type=int, default=20)
-    parser.add_argument("--start_ts", type=int, default=None,
-                        help="Default: listingTime del token Alpha")
-    parser.add_argument("--end_ts", type=int, default=None,
-                        help="Default: ahora")
+    parser.add_argument("--start_ts", type=int, default=None, help="Default: listingTime del token Alpha")
+    parser.add_argument("--end_ts", type=int, default=None, help="Default: ahora")
     parser.add_argument("--skip_download", action="store_true")
     parser.add_argument("--skip_optuna", action="store_true")
     parser.add_argument("--skip_runs", action="store_true")
@@ -135,12 +136,14 @@ def main() -> int:
         pair_symbol = symbol_human
     else:
         from binance_hist_downloader import BinanceDownloader
+
         _dl = BinanceDownloader()
         try:
             tokens = _dl.get_alpha_token_list()
             matches = [t for t in tokens if str(t.get("symbol", "")).upper() == symbol_human]
             if not matches:
                 raise SystemExit(f"Token '{symbol_human}' no encontrado en Alpha token list.")
+
             # Rutina: si hay duplicados, preferir activo + mayor liquidez + mayor volumen.
             def _score(t: dict) -> tuple:
                 try:
@@ -152,17 +155,27 @@ def main() -> int:
                 except Exception:
                     vol = 0.0
                 return (not bool(t.get("offline", False)), not bool(t.get("offsell", False)), liq, vol)
+
             matches = sorted(matches, key=_score, reverse=True)
             if len(matches) > 1:
-                alts = [f"{m.get('alphaId')}({m.get('chainName')},offline={m.get('offline')})" for m in matches[1:]]
-                print(f"[alpha-study] '{symbol_human}' tiene {len(matches)} candidatos; uso {matches[0].get('alphaId')}; alternativas: {alts}")
+                alts = [
+                    f"{m.get('alphaId')}({m.get('chainName')},offline={m.get('offline')})"
+                    for m in matches[1:]
+                ]
+                print(
+                    f"[alpha-study] '{symbol_human}' tiene {len(matches)} candidatos; uso {matches[0].get('alphaId')}; alternativas: {alts}"
+                )
             match = matches[0]
             alpha_id = str(match["alphaId"]).upper()
             tradeable = _dl.alpha_symbols_for_alpha_id(alpha_id)
             if not tradeable:
                 raise SystemExit(f"AlphaId {alpha_id} sin pares tradeables en exchange-info.")
             preferred = f"{alpha_id}USDT"
-            ordered = [preferred] + [t for t in tradeable if t != preferred] if preferred in tradeable else list(tradeable)
+            ordered = (
+                [preferred] + [t for t in tradeable if t != preferred]
+                if preferred in tradeable
+                else list(tradeable)
+            )
             chosen = None
             for cand in ordered:
                 try:
@@ -177,7 +190,7 @@ def main() -> int:
                     print(f"[alpha-study] probe {cand}: 0 velas; siguiente.")
             if chosen is None:
                 raise SystemExit(f"Ningun par tradeable de {alpha_id} devolvio velas: {tradeable}")
-            chosen_quote = chosen[len(alpha_id):]
+            chosen_quote = chosen[len(alpha_id) :]
             pair_symbol = f"{symbol_human}{chosen_quote}"
             print(f"[alpha-study] {symbol_human} -> {chosen} (par humano: {pair_symbol})")
         except SystemExit:
@@ -191,10 +204,18 @@ def main() -> int:
     # PASO 1+2+3: download + prepare dataset
     if not args.skip_download:
         cmd = [
-            sys.executable, "scripts/download_and_prepare_alpha.py",
-            "--symbol", pair_symbol, "--interval", args.interval,
-            "--db", args.db, "--output_root", args.output_root,
-            "--artifact_name", artifact_name,
+            sys.executable,
+            "scripts/download_and_prepare_alpha.py",
+            "--symbol",
+            pair_symbol,
+            "--interval",
+            args.interval,
+            "--db",
+            args.db,
+            "--output_root",
+            args.output_root,
+            "--artifact_name",
+            artifact_name,
         ]
         if args.start_ts is not None:
             cmd += ["--start", str(args.start_ts)]
@@ -206,6 +227,7 @@ def main() -> int:
 
     # Resolver ventana real desde DB / artifact
     import sqlite3
+
     c = sqlite3.connect(args.db)
     try:
         row = c.execute(
@@ -223,16 +245,32 @@ def main() -> int:
     # PASO 4: optuna spectrum
     if not args.skip_optuna:
         cmd = [
-            sys.executable, "scripts/agartha_optuna_spectrum.py",
-            "--db", args.db,
-            "--symbol", pair_symbol, "--interval", args.interval,
-            "--start_ts", str(start_ts), "--end_ts", str(end_ts),
-            "--initial_cash", str(args.initial_cash_small),
-            "--quote_order_qty_usdt", str(args.quote_order_qty_usdt),
-            "--max_cycles", "0",
-            "--study", study_name,
-            "--trials", str(args.trials), "--extreme", str(args.extreme),
-            "--output_root", args.output_root,
+            sys.executable,
+            "scripts/agartha_optuna_spectrum.py",
+            "--db",
+            args.db,
+            "--symbol",
+            pair_symbol,
+            "--interval",
+            args.interval,
+            "--start_ts",
+            str(start_ts),
+            "--end_ts",
+            str(end_ts),
+            "--initial_cash",
+            str(args.initial_cash_small),
+            "--quote_order_qty_usdt",
+            str(args.quote_order_qty_usdt),
+            "--max_cycles",
+            "0",
+            "--study",
+            study_name,
+            "--trials",
+            str(args.trials),
+            "--extreme",
+            str(args.extreme),
+            "--output_root",
+            args.output_root,
         ]
         rc = _run(cmd)
         if rc != 0:
@@ -261,17 +299,30 @@ def main() -> int:
         ]
         for label, cash, mc in run_configs:
             cmd = [
-                sys.executable, "scripts/run_agartha_bill_pilot.py",
-                "--db", args.db,
-                "--symbol", pair_symbol, "--interval", args.interval,
-                "--initial_cash", str(cash),
-                "--quote_order_qty_usdt", str(args.quote_order_qty_usdt),
-                "--trailing_stop_pct", str(best_params.get("trailing_stop_pct", 30.0)),
-                "--activation_profit_pct", str(best_params.get("activation_profit_pct", 0.0)),
-                "--breakeven_lock_pct", str(best_params.get("breakeven_lock_pct", 0.0)),
-                "--entry_limit_offset_pct", str(best_params.get("entry_limit_offset_pct", 0.0)),
-                "--max_cycles", str(mc),
-                "--output_root", args.output_root,
+                sys.executable,
+                "scripts/run_agartha_bill_pilot.py",
+                "--db",
+                args.db,
+                "--symbol",
+                pair_symbol,
+                "--interval",
+                args.interval,
+                "--initial_cash",
+                str(cash),
+                "--quote_order_qty_usdt",
+                str(args.quote_order_qty_usdt),
+                "--trailing_stop_pct",
+                str(best_params.get("trailing_stop_pct", 30.0)),
+                "--activation_profit_pct",
+                str(best_params.get("activation_profit_pct", 0.0)),
+                "--breakeven_lock_pct",
+                str(best_params.get("breakeven_lock_pct", 0.0)),
+                "--entry_limit_offset_pct",
+                str(best_params.get("entry_limit_offset_pct", 0.0)),
+                "--max_cycles",
+                str(mc),
+                "--output_root",
+                args.output_root,
             ]
             rc = _run(cmd)
             if rc != 0:
@@ -280,7 +331,11 @@ def main() -> int:
             # Identificar la carpeta mas reciente para esta config
             strict_dir = Path(args.output_root) / "entregables" / "strict"
             matches = sorted(
-                [p for p in strict_dir.iterdir() if p.is_dir() and pair_symbol.lower() in p.name and args.interval in p.name],
+                [
+                    p
+                    for p in strict_dir.iterdir()
+                    if p.is_dir() and pair_symbol.lower() in p.name and args.interval in p.name
+                ],
                 key=lambda p: p.stat().st_mtime,
                 reverse=True,
             )
@@ -290,16 +345,28 @@ def main() -> int:
     # PASO 7: index consolidado
     dataset_dir = Path(args.output_root) / "entregables" / "datasets" / artifact_name
     index_path = Path(args.output_root) / "entregables" / "studies" / study_name / "ALPHA_STUDY_INDEX.md"
-    alpha_symbol = json.loads((dataset_dir / "alpha_token.json").read_text(encoding="utf-8")).get("alpha_symbol", "?") if (dataset_dir / "alpha_token.json").exists() else "?"
+    alpha_symbol = (
+        json.loads((dataset_dir / "alpha_token.json").read_text(encoding="utf-8")).get("alpha_symbol", "?")
+        if (dataset_dir / "alpha_token.json").exists()
+        else "?"
+    )
     best_value_raw = 0.0
     try:
-        best_value_raw = json.loads((study_dir / "trial_to_run.json").read_text(encoding="utf-8")).get("best_value", 0.0)
+        best_value_raw = json.loads((study_dir / "trial_to_run.json").read_text(encoding="utf-8")).get(
+            "best_value", 0.0
+        )
     except Exception:
         pass
     _write_index(
-        index_path, symbol=symbol_human, alpha_symbol=alpha_symbol, interval=args.interval,
-        dataset_dir=dataset_dir, study_dir=study_dir, run_dirs=run_dirs,
-        best_params=best_params, best_value=float(best_value_raw),
+        index_path,
+        symbol=symbol_human,
+        alpha_symbol=alpha_symbol,
+        interval=args.interval,
+        dataset_dir=dataset_dir,
+        study_dir=study_dir,
+        run_dirs=run_dirs,
+        best_params=best_params,
+        best_value=float(best_value_raw),
     )
     print(f"\n[alpha-study] DONE. Index: {index_path}")
     return 0
