@@ -22,11 +22,11 @@ Decision tecnica registrada en library/bots/agartha/notes.md:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Optional, Sequence
 
 
-class ExitAction(str, Enum):
+class ExitAction(StrEnum):
     HOLD = "hold"
     TRAIL_LIMIT = "trail_limit"       # LIMIT dentro de banda
     TRAIL_BORDER = "trail_border"     # LIMIT al borde inferior de banda (fallback)

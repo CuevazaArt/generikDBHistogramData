@@ -133,7 +133,7 @@ class ApiThrottle:
         """
         ts_ms = int(ts_ms if ts_ms is not None else _now_ms())
         bucket = _minute_bucket(ts_ms)
-        weight_used, orders_count = self.db.get_throttle_bucket(bucket)
+        weight_used, _orders_count = self.db.get_throttle_bucket(bucket)
         diff = int(used_weight_1m) - int(weight_used)
         if diff > 0:
             self.db.bump_throttle(minute_bucket=bucket, weight=diff, orders=0)
