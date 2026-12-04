@@ -1,273 +1,222 @@
 # generikDBHistogramData
 
-Toolkit de backtesting con motor dual (Python de referencia, Rust opcional
-vía `pyo3`/`maturin`), data lake **Parquet-first**, metadatos en SQLite o
-PostgreSQL, orquestador paralelo con `ResourceGuard`, biblioteca de bots y
-reportes en DuckDB sobre Parquet con fallback a SQLite. Mantiene la CLI y la
-API de estrategias del sistema previo y las extiende con `--engine`,
-`--resume`, `walk-forward`, `multi-symbol`, `pg-init`, `migrate` y la
-biblioteca `library/`.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-## Directivas Operativas (obligatorias)
+> **English summary.** A backtesting toolkit for crypto spot strategies. It has a dual engine
+> (a pure-Python reference engine and an optional Rust core exposed through `pyo3`/`maturin`,
+> with automatic fallback to Python), a Parquet-first data lake with SQLite or PostgreSQL
+> metadata, a parallel orchestrator with per-job process isolation and a CPU/RAM `ResourceGuard`,
+> Optuna optimization, walk-forward and multi-symbol evaluation, resumable runs through
+> checkpoints, reproducible dataset artifacts (gap diagnostics + git snapshot), DuckDB-based
+> reports, and a plug-in library of bots with manifests and presets. It is a research tool:
+> it does not need exchange credentials to backtest.
 
-Antes de cualquier descarga, backtest u optimización:
+Toolkit de backtesting para estrategias de trading spot que prioriza **reproducibilidad,
+datos íntegros y uso racional de recursos**: permite correr millones de velas en una máquina
+personal sin que un solo proceso se coma la RAM, y poder retomar o auditar cualquier corrida.
 
-1. Leer este `README.md` y luego [`USER_MANUAL.md`](USER_MANUAL.md) para los flujos paso a paso.
-2. Mantener la app por debajo de `90%` CPU y `90%` RAM sostenidos.
-3. Para cargas pesadas (`1s` anual), preferir streaming Parquet + `--checkpoint_every_bars` y ejecutar por bloques (mensual/trimestral) si es necesario.
-4. No correr varias optimizaciones pesadas contra la misma SQLite; activar PostgreSQL para concurrencia real (`BACKTEST_METADATA_BACKEND=pg`).
-5. Todo entregable termina en `reports/entregables/` con `MANIFEST.md` por carpeta.
-6. **Homologacion y reutilizacion de capacidades**: cada vez que se alcance o desarrolle una herramienta, accesorio o mejora que incremente las capacidades de backtest (sizing, accesorios de estrategia, curaduria de datos, orquestacion, reportes, integridad, etc.), debe quedar:
-   - **Homologada** a situaciones y conjuntos de datos analogos (cualquier `symbol/interval/year`, no hardcodes 2024/XRP/Dorothy).
-   - **Accesible y reutilizable** por otros bots, scripts y herramientas del proyecto (interfaz comun, manifest o subcomando CLI), sin duplicar logica.
-   - **Documentada** en `README.md`/`docs/` con ejemplo y referencia desde la biblioteca (`library/`) cuando aplique.
-7. **Fin ultimo de la herramienta**: la busqueda y desarrollo de **artefactos** (bots, accesorios, presets, datasets curados, indicadores, reportes) que ayuden a generar los **mayores beneficios posibles en el menor tiempo posible**. Toda decision tecnica (datos, motor, persistencia, paralelismo, reportes) se prioriza segun ese criterio.
-8. **Briefing pre-run obligatorio**: antes de iniciar cualquier corrida, optimizacion o estudio encadenado, generar un artefacto de briefing (`RUN_BRIEFING.md` + `run_briefing.json`) con bot/estrategia, ventana de datos, parametros, malla de optimizacion si aplica, gates activos/desactivos, accesorios (p.ej. VolumenIncremental), flags del motor, plan de recursos y snapshot git. Debe quedar en la carpeta del entregable **antes** de ejecutar velas. Helper reutilizable: `backtest.run_briefing.write_run_briefing`; el script strict ya lo emite automaticamente.
-9. **Persistencia y reutilizacion de datos historicos**: los klines descargados (`klines.db`, cache Parquet en `reports/cache/parquet/` y artefactos en `reports/entregables/datasets/`) **no deben borrarse ni ignorarse** en corridas futuras. Toda descarga es acumulativa: reutilizar la base existente, completar solo ventanas faltantes (ZIP mensual + API para mes parcial) y registrar el dataset con `dataset prepare` + `dataset verify`. No sobrescribir ni descartar series ya materializadas salvo corrupcion demostrada; preferir `--overwrite_cache` solo cuando el operador confirme regeneracion. Los scripts y corridas deben apuntar a la misma `klines.db` compartida del repo.
-10. **Rutina de resolucion de simbolos Alpha (Binance Alpha market)**: antes de descargar klines o lanzar un estudio sobre cualquier simbolo del mercado Alpha, **siempre** ejecutar las validaciones de `BinanceDownloader.resolve_alpha_symbol`: (a) token-list lookup, (b) de-duplicacion por alphaId cuando el mismo human symbol existe en varios chains (preferir `not offline > not offsell > mayor liquidez > mayor volume24h` y logguear alternativas descartadas), (c) cross-check con `get-exchange-info` para detectar el quote tradeable real (algunos Alpha solo cotizan USDT, otros USDC), (d) persistir el simbolo humano normalizado (`PHAROS` -> `PHAROSUSDC`) en `klines.db` y en `alpha_token.json`. Estas validaciones estan testeadas en `tests/test_alpha_resolver.py`. Cualquier nueva regla arbitraria de Alpha debe añadirse al codigo, al test de regresion, y al modelo canonico en [`library/bots/agartha/ALPHA_STUDY_MODEL.md`](library/bots/agartha/ALPHA_STUDY_MODEL.md).
+## Qué problema resuelve
 
-## Quick start
+Probar estrategias sobre datos de alta frecuencia (hasta velas de 1 s por año) en una laptop
+suele fallar por cuatro razones. Este proyecto ataca cada una:
 
-```powershell
-# 1. Entorno
-python -m venv .venv ; .venv\Scripts\activate
+| Problema | Respuesta en el código |
+| --- | --- |
+| Corridas largas que se pierden al fallar | Checkpoints JSON atómicos y `--resume` (`backtest/checkpoint.py`) |
+| Datos con huecos que falsean resultados | Diagnóstico de gaps y artefactos de dataset verificables (`backtest/data_integrity.py`, `dataset_artifact.py`) |
+| Optimizaciones en paralelo que saturan CPU/RAM | Orquestador con procesos aislados y `ResourceGuard` que reduce o sube workers (`backtest/orchestrator.py`, `guards.py`) |
+| Resultados que no se pueden reproducir ni auditar | Snapshot de git en cada artefacto de dataset y walk-forward para detectar sobreajuste |
+
+## Funcionalidades (verificadas en el código)
+
+- **Motor dual**: motor de referencia en Python (`backtest/engine.py`) y núcleo opcional en Rust
+  (`crates/genericbt-core`, `pyo3` + `maturin`). Si la wheel no está instalada, el shim
+  `genericbt_core` cae al motor Python automáticamente; hay pruebas de paridad entre ambos.
+- **Broker spot simulado** con comisión (0.1 % por defecto) y deslizamiento en puntos base
+  (2 bps por defecto), indicadores (SMA, EMA, RSI, ATR) y transformación Heikin‑Ashi.
+- **Métricas**: retorno, drawdown, Sharpe, Sortino, Calmar, Ulcer Index, win rate, profit factor
+  y número de trades.
+- **Data lake Parquet‑first** por símbolo/intervalo/año/mes, con metadatos en SQLite o
+  PostgreSQL y reportes con DuckDB sobre Parquet (con respaldo en SQLite).
+- **Descarga de klines de Binance** por API REST o por archivos mensuales de
+  data.binance.vision, hacia SQLite (`cli.py`, `binance_hist_downloader.py`).
+- **Subcomandos de `backtest_cli.py`**: `run`, `optimize`, `show`, `plot`, `sweet-spot`
+  (búsqueda en dos fases: amplia y luego enfocada sobre la ventana completa), `cleanup`, `cache`,
+  `dataset`, `walk-forward`, `multi-symbol`, `library`, `pg-init`, `migrate` y `menu`.
+- **Optimización con Optuna** y ejecución con `ray`, `joblib` o `serial`.
+- **Walk‑forward** con folds rodantes (ventanas semiabiertas: train y test se tocan pero no se
+  solapan) y evaluación **multi‑símbolo**.
+- **Biblioteca de bots** (`library/`): cada bot es una carpeta con `manifest.yaml` (parámetros,
+  espacio de búsqueda, requisitos de datos), notas y presets; se registran en el CLI sin tocar
+  el motor.
+- **Servicio local de datos** con FastAPI (`service.py`) para consultar los klines almacenados.
+- **Módulo de clúster** (`backtest/agartha_cluster/`): servicio que supervisa varias instancias de
+  bots con máquina de estados, presupuesto de llamadas a la API, reconciliación y esquema SQL
+  versionado. No se documenta aquí a nivel de estrategia.
+
+## Arquitectura
+
+```mermaid
+flowchart TB
+    subgraph Datos
+        DL["cli.py · binance_hist_downloader.py<br/>klines API / ZIP mensual"] --> SQ[("klines.db<br/>SQLite")]
+        SQ --> PQ[("Data lake Parquet<br/>data_cache.py")]
+        DS["dataset prepare / verify<br/>data_integrity + repro"] --- PQ
+    end
+    subgraph Orquestacion["Orquestación (backtest_cli.py)"]
+        CLI["Subcomandos: run · optimize · sweet-spot<br/>walk-forward · multi-symbol · library"] --> ORC["Orchestrator<br/>ray | joblib | serial"]
+        ORC --> WI["worker_isolation<br/>subproceso por job + límites"]
+        GU["ResourceGuard<br/>tope CPU/RAM"] -. "ajusta workers" .-> ORC
+        LIB["library/ + registry<br/>manifest · presets · estrategias"] --> CLI
+    end
+    subgraph Simulacion
+        SH["genericbt_core (shim)"] --> RS["Núcleo Rust (opcional)<br/>pyo3 / maturin"]
+        SH --> PY["backtest.engine<br/>referencia y fallback"]
+        PY --> BR["SpotBroker<br/>comisión + deslizamiento"]
+    end
+    subgraph Persistencia
+        SF["storage_facade"] --> SL[("SQLite")]
+        SF --> PG[("PostgreSQL")]
+        EV[("Parquet: eventos · equity · checkpoints")]
+    end
+    subgraph Reportes
+        RP["plots + duckdb_reads"]
+    end
+    WI --> SH
+    PQ --> SH
+    PY --> SF
+    PY --> EV
+    SF --> RP
+    EV --> RP
+```
+
+## Stack
+
+Python 3.11+ · Rust (`pyo3`, `maturin`) · SQLite · PostgreSQL (`psycopg`, `sqlalchemy`) ·
+Parquet (`pyarrow`) · DuckDB · Optuna · Ray (opcional) / joblib · FastAPI · matplotlib · pytest · ruff · mypy ·
+GitHub Actions.
+
+## Instalación y uso rápido
+
+```bash
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-# opcional para desarrollo (ruff, mypy, pre-commit, maturin):
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt   # opcional: ruff, mypy, pre-commit, maturin
 
-# 2. Backtest sobre el corpus existente (BTCUSDT 1h en data/klines/...)
-python backtest_cli.py --db klines.db run --strategy dorothy --symbol BTCUSDT --interval 1h
+# Datos sintéticos para probar sin descargar nada (1000 velas BTCUSDT 1h)
+python scripts/ci/build_synthetic_klines_db.py --db demo.db
 
-# 3. Optimización paralela con joblib
-python backtest_cli.py --db klines.db optimize --strategy dorothy --symbol BTCUSDT --interval 1h --study quickstart --trials 30 --executor joblib
+# Backtest con la estrategia baseline sma_cross
+python backtest_cli.py --db demo.db run --strategy sma_cross --symbol BTCUSDT --interval 1h
 
-# 4. Reporte del run resultante (DuckDB si hay Parquet, SQLite si no)
-python backtest_cli.py --db klines.db plot --run_id 1 --output_dir reports
+# Optimización (Optuna), sin paralelismo
+python backtest_cli.py --db demo.db optimize --strategy sma_cross --symbol BTCUSDT \
+  --interval 1h --study demo --trials 30 --executor serial
 ```
 
-Recetas adicionales (resume, walk-forward, multi-symbol, migración a PG,
-publicar bots) en [`USER_MANUAL.md`](USER_MANUAL.md) §14.
+Para datos reales usa `python cli.py --symbol BTCUSDT --interval 1h --mode zip --year 2024 --month 1`
+y revisa `python backtest_cli.py --help`. El paso a paso completo está en
+[`USER_MANUAL.md`](USER_MANUAL.md) y las directivas operativas en
+[`docs/OPERATIVA.md`](docs/OPERATIVA.md).
 
-## Artefacto intermedio de dataset (curado/preparacion)
+> Las salidas de los comandos de arriba sobre los datos sintéticos solo sirven para comprobar
+> que el flujo corre; no son resultados de mercado.
 
-El comando `dataset` genera un artefacto **generico** de ventana de datos para
-cualquier bot/estrategia (no solo Dorothy). Sirve para desacoplar el curado de
-datos de la corrida del bot y reutilizar la misma ventana preparada en varias
-ejecuciones.
+### Núcleo Rust (opcional)
 
-Comandos principales:
-
-```powershell
-# Preparar artefacto (desde klines.db -> cache parquet o snapshot JSONL)
-python backtest_cli.py --db klines.db dataset prepare --symbol XRPUSDT --interval 1s --start_ts 1735689600000 --end_ts 1767225599000 --name xrp_2025_1s
-
-# Verificar integridad estructural del artefacto ya generado
-python backtest_cli.py --db klines.db dataset verify --manifest reports/entregables/datasets/xrp_2025_1s/manifest.json
+```bash
+maturin develop --manifest-path crates/genericbt-core/Cargo.toml --release
+python backtest_cli.py --db demo.db run --engine rust --strategy sma_cross --symbol BTCUSDT --interval 1h
 ```
 
-Salida esperada:
+Sin la wheel de Rust, `--engine rust` cae al motor Python con una advertencia y las pruebas de
+paridad se omiten solas. (El build de Rust no se reejecutó al preparar esta documentación.)
 
-```text
-reports/entregables/datasets/<artifact_name>/
-  MANIFEST.md
-  manifest.json
-  window.jsonl                  # fallback si no hay cache parquet
+## Pruebas y CI
+
+```bash
+PYTHONPATH=. pytest tests/ -q
+ruff check . && ruff format --check .
+mypy --ignore-missing-imports backtest db.py cli.py backtest_cli.py
 ```
 
-`manifest.json` incluye:
-- ventana solicitada (`symbol`, `interval`, `start_ts`, `end_ts`);
-- archivos preparados (`prepared_data.files`), ya sea cache Parquet reutilizable
-  o snapshot JSONL;
-- diagnosticos de integridad (`row_count`, `gap_count`, `gaps`,
-  `expected_step_ms`);
-- snapshot de reproducibilidad (`reproducibility.git`) para auditar con que
-  estado de repo se genero el artefacto.
+La suite tiene 36 archivos de prueba con 259 pruebas recolectadas. Revisión puntual al preparar
+esta documentación (Linux, Python 3.13, sin Rust ni servidor PostgreSQL): 246 pasaron y 8 se
+omitieron, excluyendo `tests/test_optuna_pg.py`, que necesita PostgreSQL.
 
-Este flujo permite detectar gaps antes del backtest y repetir corridas con la
-misma base de datos curada de forma trazable.
+Workflows de GitHub Actions (`.github/workflows/`): `ci.yml` (ruff, pre-commit, mypy en modo
+informativo, pruebas en Ubuntu y Windows con Python 3.11 y 3.13, smoke de scripts),
+`pg-integration.yml` (contra `postgres:16-alpine`), `wheels.yml` (wheels del núcleo Rust para
+Linux, Windows y macOS) y `nightly-integrity.yml` (validación periódica del lake Parquet).
 
-## Strict run encadenado por mes (--chain-by-month)
+## Decisiones de diseño y trade-offs
 
-`scripts/run_xrpusdt_2024_dorothy_strict.py` corre la estrategia `dorothy` en
-**cadena cronologica** mes-a-mes: cada mes inicia con el estado final del mes
-anterior (broker + `active_sell_limits` + indicadores serializables). Esto
-permite reproducir trayectorias mensuales realistas sin que un solo bloque de
-~31M velas en 1s sobrepase la RAM disponible.
+- **Python de referencia + Rust opcional, con el mismo contrato.** El motor Python es la fuente
+  de verdad y el fallback; Rust acelera el bucle por barra. A cambio hay que mantener dos
+  implementaciones en paridad (broker, indicadores y transformaciones tienen equivalente 1:1) y
+  el callback `on_bar` de la estrategia sigue corriendo en Python, lo que limita la ganancia.
+- **Parquet primero, SQL para metadatos.** Parquet da lecturas columnares rápidas con DuckDB y
+  streaming de datos grandes; SQLite basta para un usuario, pero no soporta bien varias
+  optimizaciones concurrentes, por eso PostgreSQL es una opción para el trabajo paralelo.
+- **Un subproceso aislado por job** con límites de memoria (rlimits en POSIX, vigilante con
+  `psutil` en Windows). Un trial que revienta no tumba al orquestador, que devuelve un
+  `FailureResult`; el costo es el arranque de proceso y la serialización de cada job.
+- **`ResourceGuard` con histéresis** (varias ventanas altas para bajar workers y varias de
+  recuperación para subirlos, tope por defecto del 80 % de CPU y RAM) en vez de fijar
+  `n_jobs = cpu_count()`.
+- **Checkpoints pequeños y atómicos** (escritura a temporal y renombrado, con versión del motor
+  dentro del archivo) para poder reanudar sin corromper una corrida.
+- **Modos de eventos `full`, `lite` y `minimal`** para decidir cuánto persistir: la
+  optimización amplia usa menos detalle y solo los mejores candidatos se repiten con detalle
+  completo (`sweet-spot`).
+- **Walk‑forward con ventanas que no se solapan**, para que el tramo de prueba nunca contenga
+  datos del entrenamiento.
+- **Artefactos de dataset con diagnóstico de gaps y snapshot de git**: se puede repetir una
+  corrida sobre exactamente la misma ventana de datos y saber con qué versión del código se
+  preparó.
+- **API de estrategias mínima** (`on_start`, `on_bar`, `on_fill`, `on_finish`, más
+  `export_state`/`import_state` para reanudar) que permite añadir bots sin tocar el motor.
 
-Desde 2026-05 el modo **es generico**: las ventanas se calculan dinamicamente
-desde `--start_ts/--end_ts` (UTC ms) usando
-`backtest.calendar_windows.monthly_windows`. Funciona para cualquier anio o
-rango multianual; los nombres de ventana usan el formato `YYYY-MM`
-(`2024-01`, `2025-12`, ...) para que sean inequivocos entre anios.
+## Roadmap
 
-```powershell
-# 2024 completo (12 meses, 2024-01..2024-12) - comportamiento equivalente al previo
-python scripts/run_xrpusdt_2024_dorothy_strict.py --chain-by-month `
-  --symbol XRPUSDT --interval 1s `
-  --start_ts 1704067200000 --end_ts 1735689599000 `
-  --explain_only
+- [ ] Mover a Rust el pre‑pase de velas y la persistencia Parquet.
+- [ ] Implementar `share_cash_pool=True` en `multi-symbol` (bolsa de efectivo compartida).
+- [ ] Mini‑DSL de estrategias que evite el callback de Python por barra.
+- [ ] Activar la publicación de wheels a PyPI con *trusted publishing* (OIDC), hoy comentada en
+  `wheels.yml`.
+- [ ] Dejar el CI en verde de forma estable y añadir su insignia a este README.
 
-# 2025 completo (12 meses, 2025-01..2025-12)
-python scripts/run_xrpusdt_2024_dorothy_strict.py --chain-by-month `
-  --symbol XRPUSDT --interval 1s `
-  --start_ts 1735689600000 --end_ts 1767225599000 `
-  --explain_only
+## Qué aprendí
 
-# Rango multianual (Nov-2024 -> Feb-2025, 4 ventanas)
-python scripts/run_xrpusdt_2024_dorothy_strict.py --chain-by-month `
-  --symbol XRPUSDT --interval 1s `
-  --start_ts 1730419200000 --end_ts 1740787199000 `
-  --explain_only
-```
-
-`--from-month` y `--through-month` son filtros mes-de-anio (`1..12`):
-
-- En rangos de **un solo anio** funcionan como antes (acotan el subconjunto
-  de meses).
-- En rangos **multianuales** se aplican **por anio**: con
-  `--from-month 11 --through-month 12` y rango `2024-01..2025-12` se generan
-  `2024-11, 2024-12, 2025-11, 2025-12` (4 ventanas). Con los defaults
-  `1..12` no hay filtro y el rango se cubre completo.
-
-Las ventanas siempre quedan **clampeadas** a `[start_ts, end_ts]`, asi que
-arrancar/terminar a mitad de mes produce un primer/ultimo bin parcial, sin
-errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
-`interval` y NO esta hardcodeado a XRPUSDT/2024.
-
-## Arquitectura en una vista
-
-```text
-+----------------------------------------------------------------------+
-| Capa UX y orquestación (Python)                                      |
-|   backtest_cli.py  ->  Orchestrator (Ray | joblib | serial)          |
-|                        ResourceGuard adaptive_80 + Optuna            |
-+----------------------------------------------------------------------+
-| Capa de simulación                                                   |
-|   genericbt_core (Rust opcional, pyo3/maturin)                       |
-|     SpotBroker + indicadores SMA/EMA/RSI/ATR + transforms HA         |
-|   backtest.engine (Python, referencia y fallback)                    |
-+----------------------------------------------------------------------+
-| Capa de almacenamiento                                               |
-|   storage_facade  ->  SQLite (klines.db legacy) | PostgreSQL (meta/  |
-|                                                  ops/optuna)         |
-|   data lake Parquet:                                                 |
-|     data/klines/symbol=*/interval=*/year=*/month=*/part-000.parquet  |
-|     data/events/run_<id>/part-*.parquet (append-only)                |
-|     data/equity/run_<id>/equity.parquet                              |
-|     data/checkpoints/run_<id>/cp_<sim_ts>.json                       |
-+----------------------------------------------------------------------+
-| Capa de reportes                                                     |
-|   backtest.plots + backtest.duckdb_reads                             |
-|     auto: DuckDB sobre Parquet si está; SQLite legacy si no          |
-+----------------------------------------------------------------------+
-```
-
-| Capa | Componente | Notas |
-|---|---|---|
-| CLI / orquestación | `backtest_cli.py`, `backtest.orchestrator` | Subcomandos `run`, `optimize`, `sweet-spot`, `walk-forward`, `multi-symbol`, `library`, `pg-init`, `migrate`. Executors `ray`/`joblib`/`serial`. |
-| Simulación | `genericbt_core` (Rust) ↔ `backtest.engine` (Python) | Fallback automático a Python si la wheel no está; paridad numérica auditada. |
-| Almacenamiento | `backtest.storage_facade`, `backtest.storage_paths` | SQLite o PostgreSQL para metadatos; Parquet para klines, eventos, equity, checkpoints. |
-| Reportes | `backtest.plots`, `backtest.duckdb_reads`, `backtest.sweet_spot_report` | DuckDB sobre Parquet (rápido) o SQLite (legacy). Salida byte-equivalente entre backends. |
+- A diseñar un motor con una frontera Python/Rust clara y probarlo con pruebas de paridad, en
+  vez de reescribir todo de una vez.
+- Que la fiabilidad de un backtest depende tanto de los datos (huecos, ventanas, trazabilidad)
+  como de la estrategia.
+- A construir un orquestador que se autolimita: medir CPU/RAM, aislar procesos y degradar con
+  gracia en lugar de caer.
+- A mantener la documentación como parte del producto: manuales, runbooks y documentos por
+  subsistema (`docs/`).
 
 ## Documentación
 
 | Documento | Foco |
-|---|---|
-| [`USER_MANUAL.md`](USER_MANUAL.md) | Manual del operador: subcomandos, flags transversales, recetas paso a paso. |
-| [`docs/TESTER_CAPABILITIES.md`](docs/TESTER_CAPABILITIES.md) | Referencia técnica de QA/auditoría: capacidades, garantías, suite de tests. |
-| [`docs/POSTGRES.md`](docs/POSTGRES.md) | PostgreSQL local, schema, migraciones, orquestador y Optuna en PG. |
-| [`docs/RUST_CORE.md`](docs/RUST_CORE.md) | Crate `genericbt-core`: build local, wheels CI, frontera Python/Rust, paridad. |
-| [`docs/CHECKPOINTING.md`](docs/CHECKPOINTING.md) | Subsistema de checkpoint y resume: triggers, schema JSON, auditoría. |
-| [`docs/REPORTS.md`](docs/REPORTS.md) | DuckDB sobre Parquet con fallback SQLite; aggregations pushed-down. |
-| [`docs/WALKFORWARD.md`](docs/WALKFORWARD.md) | Subcomando `walk-forward`: ventanas, modos, decay, archivos generados. |
-| [`docs/MULTI_SYMBOL.md`](docs/MULTI_SYMBOL.md) | Subcomando `multi-symbol`: canasta, dispersión, límite `share_cash_pool`. |
-| [`docs/LIBRARY.md`](docs/LIBRARY.md) | Biblioteca de bots/indicadores/tools: estructura, manifest, DataProvider. |
+| --- | --- |
+| [`USER_MANUAL.md`](USER_MANUAL.md) | Manual del operador: subcomandos, flags, recetas |
+| [`docs/OPERATIVA.md`](docs/OPERATIVA.md) | Directivas operativas, variables de entorno y flujo de desarrollo |
+| [`docs/RUST_CORE.md`](docs/RUST_CORE.md) | Núcleo Rust: build, frontera Python/Rust, paridad |
+| [`docs/CHECKPOINTING.md`](docs/CHECKPOINTING.md) | Checkpoints y reanudación |
+| [`docs/WALKFORWARD.md`](docs/WALKFORWARD.md) | Evaluación walk‑forward |
+| [`docs/MULTI_SYMBOL.md`](docs/MULTI_SYMBOL.md) | Evaluación multi‑símbolo |
+| [`docs/POSTGRES.md`](docs/POSTGRES.md) | PostgreSQL, migraciones y Optuna en PG |
+| [`docs/REPORTS.md`](docs/REPORTS.md) | Reportes con DuckDB sobre Parquet |
+| [`docs/LIBRARY.md`](docs/LIBRARY.md) | Biblioteca de bots, indicadores y herramientas |
+| [`docs/TESTER_CAPABILITIES.md`](docs/TESTER_CAPABILITIES.md) | Referencia técnica de QA y auditoría |
 
-## Componentes principales
+## Autor
 
-- `backtest_cli.py`: CLI principal de backtesting/optimización/reportes.
-- `backtest/`: motor Python, broker, indicadores, optimize, sweet-spot,
-  walk-forward, multi-symbol, biblioteca, plots, storage facade, orquestador.
-- `crates/genericbt-core/`: crate Rust del motor (SpotBroker + indicadores +
-  loop por barra + checkpoint).
-- `genericbt_core/`: shim Python que decide path Rust o fallback Python.
-- `library/`: bots, indicadores y tools empaquetados con manifest + presets.
-- `cli.py`: descargador de klines de Binance (API/ZIP) hacia `klines.db`.
-- `service.py`, `terminal_ui.py`: API HTTP local (FastAPI) y TUI para datos.
-- `scripts/`: utilidades (backup Parquet, migración a PG, levantar Postgres
-  local, inspección de la DB legacy).
+Juan Cuevaz — Mos Ex Machina.
 
-## Convención de Entregables
+## Licencia
 
-```text
-reports/entregables/
-  runs/run_<id>/
-  studies/study_<name>/
-  strict/<strict_name>/
-  legacy/
-  INDEX.md
-```
-
-Cada subcarpeta de run/study/strict incluye `MANIFEST.md`. La capa de
-reportes resuelve automáticamente DuckDB vs SQLite y loguea
-`[reports] run_id=<id> backend=...` por stderr.
-
-## Variables de entorno relevantes
-
-`AppConfig.from_env()` (en `backtest/config.py`) consume:
-
-- `PG_DSN`, `BACKTEST_METADATA_BACKEND`, `BACKTEST_DATA_ROOT`,
-  `BACKTEST_SQLITE_PATH`, `BACKTEST_ENGINE_KIND`, `BACKTEST_EVENTS_MODE`.
-
-`ResourceGuardConfig.from_env()` consume:
-
-- `BACKTEST_GUARD_CPU_CAP_PCT`, `BACKTEST_GUARD_RAM_CAP_PCT`,
-  `BACKTEST_GUARD_SAMPLE_SEC`, `BACKTEST_GUARD_HIGH_WATERMARK_WINDOWS`,
-  `BACKTEST_GUARD_RECOVER_WINDOWS`.
-
-Tabla completa en [`USER_MANUAL.md`](USER_MANUAL.md) §12.
-
-## Dev workflow
-
-```bash
-pip install -r requirements-dev.txt
-pre-commit install
-ruff check .
-mypy backtest/
-pytest tests/ -q
-```
-
-Para construir la wheel local del core Rust (opcional):
-
-```bash
-maturin develop --manifest-path crates/genericbt-core/Cargo.toml --release
-```
-
-Si Rust no está, todos los tests siguen pasando contra el motor Python; los
-tests de paridad Rust se autoescapan cuando la wheel no está disponible.
-
-## CI/CD
-
-Workflows en `.github/workflows/`:
-
-| Workflow | Para qué |
-|---|---|
-| `ci.yml` | Tests unitarios + lints en matrix Linux/macOS/Windows × Python 3.11/3.13. |
-| `pg-integration.yml` | Smoke + CRUD contra `postgres:16-alpine` (service container). Aplica migraciones y prueba `meta.runs`/`meta.run_metrics`/`meta.checkpoints`. |
-| `wheels.yml` | Wheels prebuiltas del crate Rust (`abi3-py311`) para manylinux x86_64+aarch64, Windows x64+x86, macOS x86_64+aarch64. Publish a PyPI preparado pero comentado (requiere OIDC trusted publishing). |
-| `nightly-integrity.yml` | Validación periódica del lake Parquet + checks de integridad. |
-
-## Hoja de Ruta Resumida
-
-1. Mover el pre-pass de candles + persistencia Parquet a Rust (Fase 2 ya cubrió streaming + checkpoints).
-2. Implementar `share_cash_pool=True` en `multi-symbol` (joint pool).
-3. Mini-DSL para estrategias que evite el callback Python por barra.
-4. Activar `publish:` en `wheels.yml` con OIDC trusted publishing.
-
-## Notas de Documentación
-
-- `README.md` es la puerta de entrada y resume la arquitectura.
-- [`USER_MANUAL.md`](USER_MANUAL.md) es la fuente operativa (paso a paso).
-- [`docs/TESTER_CAPABILITIES.md`](docs/TESTER_CAPABILITIES.md) es la referencia
-  técnica de QA/auditoría.
-- Los `docs/*.md` por fase son las fuentes de verdad por subsistema.
+Apache-2.0 — ver [LICENSE](LICENSE).
