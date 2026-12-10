@@ -1,4 +1,63 @@
-# generikDBHistogramData
+# generikDBHistogramData — backtesting toolkit
+
+> A backtesting toolkit with a dual engine (reference Python, optional Rust via `pyo3`/`maturin`), a **Parquet-first** data lake, SQLite or PostgreSQL metadata, a parallel orchestrator and DuckDB reports.
+
+[![CI](https://github.com/CuevazaArt/generikDBHistogramData/actions/workflows/ci.yml/badge.svg)](https://github.com/CuevazaArt/generikDBHistogramData/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.13-3776AB?logo=python&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-optional%20core-000000?logo=rust&logoColor=white)
+![Parquet](https://img.shields.io/badge/data-Parquet-50ABF1?logo=apacheparquet&logoColor=white)
+![DuckDB](https://img.shields.io/badge/reports-DuckDB-FFF000?logo=duckdb&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/metadata-SQLite%20%7C%20PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Status](https://img.shields.io/badge/status-research%20tool-orange)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
+🇪🇸 **Resumen:** herramienta personal de backtesting en Python (con núcleo opcional en Rust), data lake en Parquet, metadatos en SQLite/PostgreSQL y reportes con DuckDB. La documentación detallada está en español (ver más abajo).
+
+## What it is
+
+A research toolkit for running and comparing trading-strategy backtests over historical candle data. It keeps the CLI and strategy API of an earlier system and extends it with a dual Python/Rust engine, resumable runs with checkpoints, walk-forward analysis, multi-symbol baskets, a PostgreSQL metadata backend and a library of bots and indicators. Backtests are simulations on historical data; the repository makes no claims about live results and does not place orders.
+
+## Key features
+
+- **Dual engine:** Python reference engine plus an optional Rust core (`genericbt_core`, built with `maturin`) with an automatic Python fallback and audited numeric parity.
+- **Parquet-first data lake** for klines, events, equity curves and checkpoints.
+- **Metadata** in SQLite or PostgreSQL (`pg-init`, `migrate`).
+- **Parallel orchestration** with `ResourceGuard` (CPU/RAM caps) over Ray, joblib or serial executors, with Optuna for optimization.
+- **Run management:** `--resume` from checkpoints, `walk-forward`, `multi-symbol`, dataset prepare/verify with integrity manifests.
+- **Reports** with DuckDB over Parquet, falling back to SQLite.
+- **CI:** tests and lint on Linux and Windows × Python 3.11/3.13, PostgreSQL integration tests, wheel builds for the Rust core and a nightly data-integrity check.
+
+## Tech stack
+
+Python · Rust (`pyo3`, `maturin`) · Parquet · DuckDB · SQLite · PostgreSQL · Optuna · Ray / joblib · FastAPI (local data API) · pytest · ruff · mypy · GitHub Actions.
+
+## Quick start
+
+```bash
+# 1. Environment (Windows PowerShell shown; use `source .venv/bin/activate` on Linux/macOS)
+python -m venv .venv ; .venv\Scripts\activate
+pip install -r requirements.txt
+
+# 2. Run a backtest on the existing corpus (BTCUSDT 1h under data/klines/...)
+python backtest_cli.py --db klines.db run --strategy dorothy --symbol BTCUSDT --interval 1h
+
+# 3. Parallel optimization with joblib
+python backtest_cli.py --db klines.db optimize --strategy dorothy --symbol BTCUSDT --interval 1h --study quickstart --trials 30 --executor joblib
+
+# 4. Report for the resulting run (DuckDB if Parquet is present, otherwise SQLite)
+python backtest_cli.py --db klines.db plot --run_id 1 --output_dir reports
+```
+
+See [`USER_MANUAL.md`](USER_MANUAL.md) (Spanish) for step-by-step recipes.
+
+## Project status
+
+Active personal research tool. Interfaces may change between iterations. Not financial advice and not a trading service.
+
+## Documentación detallada (Español)
+
+<details>
+<summary>Full documentation in Spanish: operating directives, workflows, architecture, CI and roadmap</summary>
 
 Toolkit de backtesting con motor dual (Python de referencia, Rust opcional
 vía `pyo3`/`maturin`), data lake **Parquet-first**, metadatos en SQLite o
@@ -8,7 +67,7 @@ API de estrategias del sistema previo y las extiende con `--engine`,
 `--resume`, `walk-forward`, `multi-symbol`, `pg-init`, `migrate` y la
 biblioteca `library/`.
 
-## Directivas Operativas (obligatorias)
+### Directivas Operativas (obligatorias)
 
 Antes de cualquier descarga, backtest u optimización:
 
@@ -26,7 +85,7 @@ Antes de cualquier descarga, backtest u optimización:
 9. **Persistencia y reutilizacion de datos historicos**: los klines descargados (`klines.db`, cache Parquet en `reports/cache/parquet/` y artefactos en `reports/entregables/datasets/`) **no deben borrarse ni ignorarse** en corridas futuras. Toda descarga es acumulativa: reutilizar la base existente, completar solo ventanas faltantes (ZIP mensual + API para mes parcial) y registrar el dataset con `dataset prepare` + `dataset verify`. No sobrescribir ni descartar series ya materializadas salvo corrupcion demostrada; preferir `--overwrite_cache` solo cuando el operador confirme regeneracion. Los scripts y corridas deben apuntar a la misma `klines.db` compartida del repo.
 10. **Rutina de resolucion de simbolos Alpha (Binance Alpha market)**: antes de descargar klines o lanzar un estudio sobre cualquier simbolo del mercado Alpha, **siempre** ejecutar las validaciones de `BinanceDownloader.resolve_alpha_symbol`: (a) token-list lookup, (b) de-duplicacion por alphaId cuando el mismo human symbol existe en varios chains (preferir `not offline > not offsell > mayor liquidez > mayor volume24h` y logguear alternativas descartadas), (c) cross-check con `get-exchange-info` para detectar el quote tradeable real (algunos Alpha solo cotizan USDT, otros USDC), (d) persistir el simbolo humano normalizado (`PHAROS` -> `PHAROSUSDC`) en `klines.db` y en `alpha_token.json`. Estas validaciones estan testeadas en `tests/test_alpha_resolver.py`. Cualquier nueva regla arbitraria de Alpha debe añadirse al codigo, al test de regresion, y al modelo canonico en [`library/bots/agartha/ALPHA_STUDY_MODEL.md`](library/bots/agartha/ALPHA_STUDY_MODEL.md).
 
-## Quick start
+### Quick start
 
 ```powershell
 # 1. Entorno
@@ -48,7 +107,7 @@ python backtest_cli.py --db klines.db plot --run_id 1 --output_dir reports
 Recetas adicionales (resume, walk-forward, multi-symbol, migración a PG,
 publicar bots) en [`USER_MANUAL.md`](USER_MANUAL.md) §14.
 
-## Artefacto intermedio de dataset (curado/preparacion)
+### Artefacto intermedio de dataset (curado/preparacion)
 
 El comando `dataset` genera un artefacto **generico** de ventana de datos para
 cualquier bot/estrategia (no solo Dorothy). Sirve para desacoplar el curado de
@@ -86,7 +145,7 @@ reports/entregables/datasets/<artifact_name>/
 Este flujo permite detectar gaps antes del backtest y repetir corridas con la
 misma base de datos curada de forma trazable.
 
-## Strict run encadenado por mes (--chain-by-month)
+### Strict run encadenado por mes (--chain-by-month)
 
 `scripts/run_xrpusdt_2024_dorothy_strict.py` corre la estrategia `dorothy` en
 **cadena cronologica** mes-a-mes: cada mes inicia con el estado final del mes
@@ -134,7 +193,7 @@ arrancar/terminar a mitad de mes produce un primer/ultimo bin parcial, sin
 errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
 `interval` y NO esta hardcodeado a XRPUSDT/2024.
 
-## Arquitectura en una vista
+### Arquitectura en una vista
 
 ```text
 +----------------------------------------------------------------------+
@@ -169,7 +228,7 @@ errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
 | Almacenamiento | `backtest.storage_facade`, `backtest.storage_paths` | SQLite o PostgreSQL para metadatos; Parquet para klines, eventos, equity, checkpoints. |
 | Reportes | `backtest.plots`, `backtest.duckdb_reads`, `backtest.sweet_spot_report` | DuckDB sobre Parquet (rápido) o SQLite (legacy). Salida byte-equivalente entre backends. |
 
-## Documentación
+### Documentación
 
 | Documento | Foco |
 |---|---|
@@ -183,7 +242,7 @@ errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
 | [`docs/MULTI_SYMBOL.md`](docs/MULTI_SYMBOL.md) | Subcomando `multi-symbol`: canasta, dispersión, límite `share_cash_pool`. |
 | [`docs/LIBRARY.md`](docs/LIBRARY.md) | Biblioteca de bots/indicadores/tools: estructura, manifest, DataProvider. |
 
-## Componentes principales
+### Componentes principales
 
 - `backtest_cli.py`: CLI principal de backtesting/optimización/reportes.
 - `backtest/`: motor Python, broker, indicadores, optimize, sweet-spot,
@@ -197,7 +256,7 @@ errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
 - `scripts/`: utilidades (backup Parquet, migración a PG, levantar Postgres
   local, inspección de la DB legacy).
 
-## Convención de Entregables
+### Convención de Entregables
 
 ```text
 reports/entregables/
@@ -212,7 +271,7 @@ Cada subcarpeta de run/study/strict incluye `MANIFEST.md`. La capa de
 reportes resuelve automáticamente DuckDB vs SQLite y loguea
 `[reports] run_id=<id> backend=...` por stderr.
 
-## Variables de entorno relevantes
+### Variables de entorno relevantes
 
 `AppConfig.from_env()` (en `backtest/config.py`) consume:
 
@@ -227,7 +286,7 @@ reportes resuelve automáticamente DuckDB vs SQLite y loguea
 
 Tabla completa en [`USER_MANUAL.md`](USER_MANUAL.md) §12.
 
-## Dev workflow
+### Dev workflow
 
 ```bash
 pip install -r requirements-dev.txt
@@ -246,28 +305,34 @@ maturin develop --manifest-path crates/genericbt-core/Cargo.toml --release
 Si Rust no está, todos los tests siguen pasando contra el motor Python; los
 tests de paridad Rust se autoescapan cuando la wheel no está disponible.
 
-## CI/CD
+### CI/CD
 
 Workflows en `.github/workflows/`:
 
 | Workflow | Para qué |
 |---|---|
-| `ci.yml` | Tests unitarios + lints en matrix Linux/macOS/Windows × Python 3.11/3.13. |
+| `ci.yml` | Tests unitarios + lints en matrix Linux and Windows × Python 3.11/3.13. |
 | `pg-integration.yml` | Smoke + CRUD contra `postgres:16-alpine` (service container). Aplica migraciones y prueba `meta.runs`/`meta.run_metrics`/`meta.checkpoints`. |
 | `wheels.yml` | Wheels prebuiltas del crate Rust (`abi3-py311`) para manylinux x86_64+aarch64, Windows x64+x86, macOS x86_64+aarch64. Publish a PyPI preparado pero comentado (requiere OIDC trusted publishing). |
 | `nightly-integrity.yml` | Validación periódica del lake Parquet + checks de integridad. |
 
-## Hoja de Ruta Resumida
+### Hoja de Ruta Resumida
 
 1. Mover el pre-pass de candles + persistencia Parquet a Rust (Fase 2 ya cubrió streaming + checkpoints).
 2. Implementar `share_cash_pool=True` en `multi-symbol` (joint pool).
 3. Mini-DSL para estrategias que evite el callback Python por barra.
 4. Activar `publish:` en `wheels.yml` con OIDC trusted publishing.
 
-## Notas de Documentación
+### Notas de Documentación
 
 - `README.md` es la puerta de entrada y resume la arquitectura.
 - [`USER_MANUAL.md`](USER_MANUAL.md) es la fuente operativa (paso a paso).
 - [`docs/TESTER_CAPABILITIES.md`](docs/TESTER_CAPABILITIES.md) es la referencia
   técnica de QA/auditoría.
 - Los `docs/*.md` por fase son las fuentes de verdad por subsistema.
+
+</details>
+
+## License
+
+Apache 2.0 — see [LICENSE](LICENSE).
