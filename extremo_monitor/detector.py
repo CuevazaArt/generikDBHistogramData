@@ -18,25 +18,25 @@ Signals
 
 from __future__ import annotations
 
-import sys
 import os
+import sys
 from dataclasses import dataclass, field
 from math import sqrt
-from typing import Dict, List, Optional, Tuple
+from typing import List, Tuple
 
 # Allow importing sibling packages when running from repo root
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from extremo_monitor.config import ExtremeThresholds, SurvivalFilter
 
-
 # ---------------------------------------------------------------------------
 # Data helpers (pure functions, no I/O)
 # ---------------------------------------------------------------------------
 
-def _sma(values: List[float], period: int) -> List[Optional[float]]:
+
+def _sma(values: List[float], period: int) -> List[float | None]:
     """Simple moving average; returns ``None`` for warm-up bars."""
-    out: List[Optional[float]] = [None] * len(values)
+    out: List[float | None] = [None] * len(values)
     if period <= 0:
         return out
     s = 0.0
@@ -49,10 +49,10 @@ def _sma(values: List[float], period: int) -> List[Optional[float]]:
     return out
 
 
-def _stdev(values: List[float], period: int) -> List[Optional[float]]:
+def _stdev(values: List[float], period: int) -> List[float | None]:
     """Rolling population standard deviation."""
     sma_vals = _sma(values, period)
-    out: List[Optional[float]] = [None] * len(values)
+    out: List[float | None] = [None] * len(values)
     for i in range(period - 1, len(values)):
         mean = sma_vals[i]
         if mean is None:
@@ -63,9 +63,9 @@ def _stdev(values: List[float], period: int) -> List[Optional[float]]:
     return out
 
 
-def _rsi(values: List[float], period: int) -> List[Optional[float]]:
+def _rsi(values: List[float], period: int) -> List[float | None]:
     """Wilder RSI."""
-    out: List[Optional[float]] = [None] * len(values)
+    out: List[float | None] = [None] * len(values)
     if period <= 0 or len(values) <= period:
         return out
     gains: List[float] = []
@@ -102,7 +102,7 @@ def _resample_daily_to_weekly(
     weekly_ts: List[int] = []
     DAY_MS = 86_400_000
     week_start = daily_timestamps[0]
-    for close, ts in zip(daily_closes, daily_timestamps):
+    for close, ts in zip(daily_closes, daily_timestamps, strict=False):
         if ts - week_start >= 7 * DAY_MS:
             weekly_closes.append(close)
             weekly_ts.append(ts)
@@ -118,9 +118,11 @@ def _resample_daily_to_weekly(
 # Signal evaluators
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class SignalResult:
     """Result of evaluating one signal."""
+
     name: str
     active: bool  # True if the threshold is met
     value: float  # raw metric value
@@ -131,6 +133,7 @@ class SignalResult:
 @dataclass
 class ExtremeResult:
     """Composite result for one symbol."""
+
     symbol: str
     score: float  # 0.0–1.0
     confluence: int  # how many signals fired
@@ -140,9 +143,7 @@ class ExtremeResult:
     ath: float = 0.0
 
 
-def _signal_drawdown(
-    closes: List[float], threshold: float
-) -> SignalResult:
+def _signal_drawdown(closes: List[float], threshold: float) -> SignalResult:
     """Signal 1: Drawdown from all-time high."""
     if not closes:
         return SignalResult("drawdown_ath", False, 0.0, threshold)
@@ -167,12 +168,11 @@ def _signal_rsi_weekly(
     """Signal 2: Weekly RSI."""
     weekly_closes, _ = _resample_daily_to_weekly(daily_closes, daily_timestamps)
     if len(weekly_closes) <= rsi_period:
-        return SignalResult("rsi_weekly", False, 50.0, rsi_max,
-                            description="Datos insuficientes para RSI semanal")
+        return SignalResult(
+            "rsi_weekly", False, 50.0, rsi_max, description="Datos insuficientes para RSI semanal"
+        )
     rsi_vals = _rsi(weekly_closes, rsi_period)
-    current_rsi = next(
-        (v for v in reversed(rsi_vals) if v is not None), 50.0
-    )
+    current_rsi = next((v for v in reversed(rsi_vals) if v is not None), 50.0)
     return SignalResult(
         name="rsi_weekly",
         active=current_rsi <= rsi_max,
@@ -182,14 +182,13 @@ def _signal_rsi_weekly(
     )
 
 
-def _signal_ma200_distance(
-    closes: List[float], sigma_min: float
-) -> SignalResult:
+def _signal_ma200_distance(closes: List[float], sigma_min: float) -> SignalResult:
     """Signal 3: Price distance from 200-day SMA in standard deviations."""
     period = 200
     if len(closes) < period:
-        return SignalResult("ma200_distance", False, 0.0, sigma_min,
-                            description="Datos insuficientes para MA200")
+        return SignalResult(
+            "ma200_distance", False, 0.0, sigma_min, description="Datos insuficientes para MA200"
+        )
     sma_vals = _sma(closes, period)
     std_vals = _stdev(closes, period)
     ma = sma_vals[-1]
@@ -207,13 +206,12 @@ def _signal_ma200_distance(
     )
 
 
-def _signal_volume_spike(
-    volumes: List[float], ma_period: int, multiplier: float
-) -> SignalResult:
+def _signal_volume_spike(volumes: List[float], ma_period: int, multiplier: float) -> SignalResult:
     """Signal 4: Volume spike relative to its moving average."""
     if len(volumes) < ma_period:
-        return SignalResult("volume_spike", False, 0.0, multiplier,
-                            description="Datos insuficientes para vol MA")
+        return SignalResult(
+            "volume_spike", False, 0.0, multiplier, description="Datos insuficientes para vol MA"
+        )
     vol_sma = _sma(volumes, ma_period)
     avg_vol = vol_sma[-1]
     current_vol = volumes[-1]
@@ -229,9 +227,7 @@ def _signal_volume_spike(
     )
 
 
-def _signal_percentile(
-    closes: List[float], pct_max: float
-) -> SignalResult:
+def _signal_percentile(closes: List[float], pct_max: float) -> SignalResult:
     """Signal 5: Historical percentile of the current price."""
     if not closes:
         return SignalResult("percentile", False, 50.0, pct_max)
@@ -254,6 +250,7 @@ def _signal_percentile(
 # ---------------------------------------------------------------------------
 # Main detector
 # ---------------------------------------------------------------------------
+
 
 def evaluate_extreme(
     symbol: str,
@@ -294,8 +291,10 @@ def evaluate_extreme(
     # Signal 2 – Weekly RSI
     signals.append(
         _signal_rsi_weekly(
-            daily_closes, daily_timestamps,
-            thresholds.rsi_period, thresholds.rsi_max,
+            daily_closes,
+            daily_timestamps,
+            thresholds.rsi_period,
+            thresholds.rsi_max,
         )
     )
 
@@ -305,7 +304,9 @@ def evaluate_extreme(
     # Signal 4 – Volume spike
     signals.append(
         _signal_volume_spike(
-            daily_volumes, thresholds.volume_ma_period, thresholds.volume_multiplier,
+            daily_volumes,
+            thresholds.volume_ma_period,
+            thresholds.volume_multiplier,
         )
     )
 

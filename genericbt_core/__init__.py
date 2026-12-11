@@ -22,7 +22,11 @@ Public surface kept intentionally tiny:
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Type
+
+from backtest.engine import BacktestResult, EngineConfig
+from backtest.engine import run_backtest as _py_run_backtest
+from backtest.strategy_base import StrategyBase
 
 _RUST_AVAILABLE: bool = False
 _rust: Any = None
@@ -42,10 +46,6 @@ try:  # pragma: no cover - exercised in CI when the wheel is built.
 except ImportError:
     _rust = None
     _RUST_AVAILABLE = False
-
-from backtest.engine import BacktestResult, EngineConfig
-from backtest.engine import run_backtest as _py_run_backtest
-from backtest.strategy_base import StrategyBase
 
 __all__ = [
     "BacktestResult",
