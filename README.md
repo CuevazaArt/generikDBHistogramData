@@ -54,10 +54,10 @@ See [`USER_MANUAL.md`](USER_MANUAL.md) (Spanish) for step-by-step recipes.
 
 Active personal research tool. Interfaces may change between iterations. Not financial advice and not a trading service.
 
-## Documentación detallada (Español)
+## Documentación en español
 
 <details>
-<summary>Full documentation in Spanish: operating directives, workflows, architecture, CI and roadmap</summary>
+<summary>Documentación completa en español: directivas operativas, flujos de trabajo, arquitectura, CI y hoja de ruta</summary>
 
 Toolkit de backtesting con motor dual (Python de referencia, Rust opcional
 vía `pyo3`/`maturin`), data lake **Parquet-first**, metadatos en SQLite o
@@ -145,7 +145,7 @@ reports/entregables/datasets/<artifact_name>/
 Este flujo permite detectar gaps antes del backtest y repetir corridas con la
 misma base de datos curada de forma trazable.
 
-### Strict run encadenado por mes (--chain-by-month)
+### Corrida estricta encadenada por mes (--chain-by-month)
 
 `scripts/run_xrpusdt_2024_dorothy_strict.py` corre la estrategia `dorothy` en
 **cadena cronologica** mes-a-mes: cada mes inicia con el estado final del mes
