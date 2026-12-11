@@ -85,7 +85,7 @@ Antes de cualquier descarga, backtest u optimización:
 9. **Persistencia y reutilizacion de datos historicos**: los klines descargados (`klines.db`, cache Parquet en `reports/cache/parquet/` y artefactos en `reports/entregables/datasets/`) **no deben borrarse ni ignorarse** en corridas futuras. Toda descarga es acumulativa: reutilizar la base existente, completar solo ventanas faltantes (ZIP mensual + API para mes parcial) y registrar el dataset con `dataset prepare` + `dataset verify`. No sobrescribir ni descartar series ya materializadas salvo corrupcion demostrada; preferir `--overwrite_cache` solo cuando el operador confirme regeneracion. Los scripts y corridas deben apuntar a la misma `klines.db` compartida del repo.
 10. **Rutina de resolucion de simbolos Alpha (Binance Alpha market)**: antes de descargar klines o lanzar un estudio sobre cualquier simbolo del mercado Alpha, **siempre** ejecutar las validaciones de `BinanceDownloader.resolve_alpha_symbol`: (a) token-list lookup, (b) de-duplicacion por alphaId cuando el mismo human symbol existe en varios chains (preferir `not offline > not offsell > mayor liquidez > mayor volume24h` y logguear alternativas descartadas), (c) cross-check con `get-exchange-info` para detectar el quote tradeable real (algunos Alpha solo cotizan USDT, otros USDC), (d) persistir el simbolo humano normalizado (`PHAROS` -> `PHAROSUSDC`) en `klines.db` y en `alpha_token.json`. Estas validaciones estan testeadas en `tests/test_alpha_resolver.py`. Cualquier nueva regla arbitraria de Alpha debe añadirse al codigo, al test de regresion, y al modelo canonico en [`library/bots/agartha/ALPHA_STUDY_MODEL.md`](library/bots/agartha/ALPHA_STUDY_MODEL.md).
 
-### Quick start
+### Inicio rápido
 
 ```powershell
 # 1. Entorno
@@ -237,7 +237,7 @@ errores. El nombre del estudio (`study_name`) se deriva de `symbol` e
 | [`docs/POSTGRES.md`](docs/POSTGRES.md) | PostgreSQL local, schema, migraciones, orquestador y Optuna en PG. |
 | [`docs/RUST_CORE.md`](docs/RUST_CORE.md) | Crate `genericbt-core`: build local, wheels CI, frontera Python/Rust, paridad. |
 | [`docs/CHECKPOINTING.md`](docs/CHECKPOINTING.md) | Subsistema de checkpoint y resume: triggers, schema JSON, auditoría. |
-| [`docs/REPORTS.md`](docs/REPORTS.md) | DuckDB sobre Parquet con fallback SQLite; aggregations pushed-down. |
+| [`docs/REPORTS.md`](docs/REPORTS.md) | DuckDB sobre Parquet con fallback SQLite; agregaciones delegadas al motor. |
 | [`docs/WALKFORWARD.md`](docs/WALKFORWARD.md) | Subcomando `walk-forward`: ventanas, modos, decay, archivos generados. |
 | [`docs/MULTI_SYMBOL.md`](docs/MULTI_SYMBOL.md) | Subcomando `multi-symbol`: canasta, dispersión, límite `share_cash_pool`. |
 | [`docs/LIBRARY.md`](docs/LIBRARY.md) | Biblioteca de bots/indicadores/tools: estructura, manifest, DataProvider. |
@@ -286,7 +286,7 @@ reportes resuelve automáticamente DuckDB vs SQLite y loguea
 
 Tabla completa en [`USER_MANUAL.md`](USER_MANUAL.md) §12.
 
-### Dev workflow
+### Flujo de desarrollo
 
 ```bash
 pip install -r requirements-dev.txt
@@ -311,9 +311,9 @@ Workflows en `.github/workflows/`:
 
 | Workflow | Para qué |
 |---|---|
-| `ci.yml` | Tests unitarios + lints en matrix Linux and Windows × Python 3.11/3.13. |
+| `ci.yml` | Tests unitarios + lints en matriz Linux y Windows × Python 3.11/3.13. |
 | `pg-integration.yml` | Smoke + CRUD contra `postgres:16-alpine` (service container). Aplica migraciones y prueba `meta.runs`/`meta.run_metrics`/`meta.checkpoints`. |
-| `wheels.yml` | Wheels prebuiltas del crate Rust (`abi3-py311`) para manylinux x86_64+aarch64, Windows x64+x86, macOS x86_64+aarch64. Publish a PyPI preparado pero comentado (requiere OIDC trusted publishing). |
+| `wheels.yml` | Wheels precompiladas del crate Rust (`abi3-py311`) para manylinux x86_64+aarch64, Windows x64+x86, macOS x86_64+aarch64. Publicación en PyPI preparada pero comentada (requiere OIDC trusted publishing). |
 | `nightly-integrity.yml` | Validación periódica del lake Parquet + checks de integridad. |
 
 ### Hoja de Ruta Resumida
