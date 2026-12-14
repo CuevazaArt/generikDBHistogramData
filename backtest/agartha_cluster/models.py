@@ -6,11 +6,11 @@ machine, the live client and the tests without circular deps.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Optional
 
 
-class BotState(str, Enum):
+class BotState(StrEnum):
     """Lifecycle states of a single Agartha bot instance.
 
     Transitions are validated by ``state_machine.transition``.
@@ -48,17 +48,17 @@ TERMINAL_STATES: frozenset[BotState] = frozenset(
 )
 
 
-class OrderSide(str, Enum):
+class OrderSide(StrEnum):
     BUY = "BUY"
     SELL = "SELL"
 
 
-class OrderType(str, Enum):
+class OrderType(StrEnum):
     LIMIT = "LIMIT"
     LIMIT_MAKER = "LIMIT_MAKER"
 
 
-class OrderState(str, Enum):
+class OrderState(StrEnum):
     PENDING = "pending"
     SUBMITTED = "submitted"
     PARTIALLY_FILLED = "partially_filled"
@@ -69,7 +69,7 @@ class OrderState(str, Enum):
     STALE = "stale"
 
 
-class EventSource(str, Enum):
+class EventSource(StrEnum):
     SERVICE = "service"
     BINANCE_REST = "binance_rest"
     BINANCE_WS = "binance_ws"
@@ -79,14 +79,14 @@ class EventSource(str, Enum):
     RECONCILER = "reconciler"
 
 
-class EventLevel(str, Enum):
+class EventLevel(StrEnum):
     INFO = "info"
     WARNING = "warning"
     ERROR = "error"
     CRITICAL = "critical"
 
 
-class EventKind(str, Enum):
+class EventKind(StrEnum):
     SERVICE_START = "service_start"
     SERVICE_STOP = "service_stop"
 

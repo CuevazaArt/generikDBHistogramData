@@ -8,7 +8,6 @@ The notifier runs on a daemon ``threading.Timer`` so it never blocks
 the main trading loop.  If ``TELEGRAM_BOT_TOKEN`` or ``TELEGRAM_CHAT_ID``
 are missing, the notifier disables itself silently with a log line.
 """
-# ruff: noqa: E501
 from __future__ import annotations
 
 import sys

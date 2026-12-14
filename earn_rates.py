@@ -8,17 +8,19 @@ The module uses Binance **SAPI** endpoints that require an API key + signature.
 Credentials must be supplied via environment variables or a ``.env`` file.
 """
 
+import hashlib
+import hmac
 import os
 import time
-from typing import List, Dict
-import requests
-import hmac
-import hashlib
 import urllib.parse
+from typing import Dict, List
+
+import requests
 
 # ---------------------------------------------------------------------------
 # Environment & auth helpers
 # ---------------------------------------------------------------------------
+
 
 def _load_env_file():
     env_path = os.path.join(os.path.dirname(__file__), ".env")
@@ -27,11 +29,12 @@ def _load_env_file():
     with open(env_path) as f:
         for line in f:
             line = line.strip()
-            if not line or line.startswith('#'):
+            if not line or line.startswith("#"):
                 continue
             if "=" in line:
-                key, val = line.split('=', 1)
+                key, val = line.split("=", 1)
                 os.environ.setdefault(key.strip(), val.strip())
+
 
 _load_env_file()
 
@@ -73,9 +76,7 @@ def _signed_get(endpoint: str, extra_params: dict | None = None) -> dict:
     if extra_params:
         params.update(extra_params)
     query = urllib.parse.urlencode(params)
-    sig = hmac.new(
-        _api_secret().encode(), query.encode(), hashlib.sha256
-    ).hexdigest()
+    sig = hmac.new(_api_secret().encode(), query.encode(), hashlib.sha256).hexdigest()
     url = f"{BASE_URL}{endpoint}?{query}&signature={sig}"
     headers = {"X-MBX-APIKEY": _api_key()}
 
@@ -86,7 +87,7 @@ def _signed_get(endpoint: str, extra_params: dict | None = None) -> dict:
         except requests.RequestException:
             if attempt >= 4:
                 raise
-            time.sleep(0.5 * (2 ** attempt))
+            time.sleep(0.5 * (2**attempt))
             attempt += 1
             continue
         if resp.status_code == 429:
@@ -103,6 +104,7 @@ def _signed_get(endpoint: str, extra_params: dict | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 def get_flexible_loan_rates() -> List[Dict]:
     """Retrieve all flexible‑loan interest rates from Binance.
@@ -138,12 +140,14 @@ def get_collateral_assets() -> List[Dict]:
     for row in payload.get("rows", []):
         coin = row.get("collateralCoin")
         if coin:
-            results.append({
-                "collateral": coin,
-                "initial_ltv": float(row.get("initialLTV", 0)),
-                "margin_call_ltv": float(row.get("marginCallLTV", 0)),
-                "liquidation_ltv": float(row.get("liquidationLTV", 0)),
-            })
+            results.append(
+                {
+                    "collateral": coin,
+                    "initial_ltv": float(row.get("initialLTV", 0)),
+                    "margin_call_ltv": float(row.get("marginCallLTV", 0)),
+                    "liquidation_ltv": float(row.get("liquidationLTV", 0)),
+                }
+            )
     return results
 
 
@@ -170,11 +174,13 @@ def get_collateral_loan_combinations(
         for col in collateral_coins:
             if col == lr["asset"]:
                 continue
-            combinations.append({
-                "loan_asset": lr["asset"],
-                "collateral_asset": col,
-                "rate": lr["rate"],
-            })
+            combinations.append(
+                {
+                    "loan_asset": lr["asset"],
+                    "collateral_asset": col,
+                    "rate": lr["rate"],
+                }
+            )
     combinations.sort(key=lambda x: (x["rate"], x["loan_asset"]))
     return combinations
 
@@ -183,17 +189,15 @@ def get_collateral_loan_combinations(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _print_table(rows, headers):
     """Pretty‑print a list of row‑lists under the given headers."""
     if not rows:
         return
     col_widths = [
-        max(len(str(item)) for item in [hdr] + [row[i] for row in rows])
-        for i, hdr in enumerate(headers)
+        max(len(str(item)) for item in [hdr] + [row[i] for row in rows]) for i, hdr in enumerate(headers)
     ]
-    header_line = " | ".join(
-        str(hdr).ljust(col_widths[i]) for i, hdr in enumerate(headers)
-    )
+    header_line = " | ".join(str(hdr).ljust(col_widths[i]) for i, hdr in enumerate(headers))
     separator = "-+-".join("-" * w for w in col_widths)
     print(header_line)
     print(separator)
@@ -235,7 +239,9 @@ if __name__ == "__main__":
                 seen_loans[c["loan_asset"]] = c
         summary = list(seen_loans.values())
 
-        print(f"\nResumen — un colateral representativo por activo ({len(summary)} activos, {len(combos)} combinaciones totales):")
+        print(
+            f"\nResumen — un colateral representativo por activo ({len(summary)} activos, {len(combos)} combinaciones totales):"
+        )
         _print_table(
             [[s["loan_asset"], s["collateral_asset"], f"{s['rate']:.4%}"] for s in summary],
             ["Activo Préstamo", "Colateral (ejemplo)", "Tasa APR"],

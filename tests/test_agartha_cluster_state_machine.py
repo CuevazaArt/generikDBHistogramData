@@ -1,6 +1,8 @@
 """Tests for the bot state machine."""
 from __future__ import annotations
 
+from itertools import pairwise
+
 import pytest
 
 from backtest.agartha_cluster.models import BotState, TERMINAL_STATES
@@ -26,7 +28,7 @@ def test_happy_path_full_lifecycle():
         BotState.AWAITING_EXIT_FILL,
         BotState.CLOSED_WIN,
     ]
-    for cur, nxt in zip(sequence, sequence[1:]):
+    for cur, nxt in pairwise(sequence):
         assert can_transition(cur, nxt)
         assert transition(cur, nxt) == nxt
 

@@ -7,7 +7,7 @@ Features:
 Rows are yielded as tuples matching the DB schema in `db.py`.
 """
 from difflib import get_close_matches
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 import csv
 import io
 import random

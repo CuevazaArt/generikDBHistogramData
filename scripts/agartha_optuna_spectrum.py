@@ -17,6 +17,7 @@ Uso:
       --initial_cash 10 --quote_order_qty_usdt 10 \
       --start_ts 1777878000000 --end_ts 1779516000000
 """
+
 from __future__ import annotations
 
 import argparse
@@ -38,6 +39,7 @@ from backtest.storage import run_equity_curve, summarize_run
 
 try:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib import cm
@@ -48,8 +50,24 @@ except ImportError:  # pragma: no cover
 
 # Discretizacion principal (saltos finos) -- 4 dimensiones
 NORMAL_TRAILING = [
-    8.0, 10.0, 12.0, 15.0, 18.0, 20.0, 22.0, 25.0, 28.0,
-    30.0, 33.0, 35.0, 38.0, 40.0, 45.0, 50.0, 55.0, 60.0,
+    8.0,
+    10.0,
+    12.0,
+    15.0,
+    18.0,
+    20.0,
+    22.0,
+    25.0,
+    28.0,
+    30.0,
+    33.0,
+    35.0,
+    38.0,
+    40.0,
+    45.0,
+    50.0,
+    55.0,
+    60.0,
 ]
 NORMAL_ACTIVATION = [0.0, 5.0, 10.0, 20.0, 30.0, 40.0, 50.0, 65.0, 80.0]
 # BIMODAL (descubrimiento 2026-05-25): be intermedio (15-35) es valle empirico
@@ -105,14 +123,16 @@ def _build_objective(
     strategy_cls = get_strategy("agartha")
 
     def objective(trial: optuna.Trial) -> float:
-        trailing = float(trial.suggest_categorical("trailing_stop_pct",
-                                                   NORMAL_TRAILING + EXTREME_TRAILING))
-        activation = float(trial.suggest_categorical("activation_profit_pct",
-                                                     NORMAL_ACTIVATION + EXTREME_ACTIVATION))
-        breakeven = float(trial.suggest_categorical("breakeven_lock_pct",
-                                                    NORMAL_BREAKEVEN + EXTREME_BREAKEVEN))
-        limit_offset = float(trial.suggest_categorical("entry_limit_offset_pct",
-                                                       NORMAL_LIMIT_OFFSET + EXTREME_LIMIT_OFFSET))
+        trailing = float(trial.suggest_categorical("trailing_stop_pct", NORMAL_TRAILING + EXTREME_TRAILING))
+        activation = float(
+            trial.suggest_categorical("activation_profit_pct", NORMAL_ACTIVATION + EXTREME_ACTIVATION)
+        )
+        breakeven = float(
+            trial.suggest_categorical("breakeven_lock_pct", NORMAL_BREAKEVEN + EXTREME_BREAKEVEN)
+        )
+        limit_offset = float(
+            trial.suggest_categorical("entry_limit_offset_pct", NORMAL_LIMIT_OFFSET + EXTREME_LIMIT_OFFSET)
+        )
         params = {
             "quote_order_qty_usdt": float(quote_order_qty_usdt),
             "trailing_stop_pct": trailing,
@@ -140,7 +160,9 @@ def _build_objective(
             snapshot_seconds=3600,
         )
         result = execute_and_persist(
-            config=cfg, strategy_cls=strategy_cls, strategy_params=params,
+            config=cfg,
+            strategy_cls=strategy_cls,
+            strategy_params=params,
         )
         trial_to_run[trial.number] = int(result.run_id)
         return float(result.metrics.get("total_return", 0.0))
@@ -184,7 +206,7 @@ def _spectrum_plot(
     cmap = cm.get_cmap("RdYlGn")
 
     fig, (ax_eq, ax_dd) = plt.subplots(2, 1, figsize=(13, 8), sharex=True)
-    for trial_no, times, equity, dd, ret in series:
+    for _trial_no, times, equity, dd, ret in series:
         color = cmap(norm(ret))
         ts = [datetime.fromtimestamp(t / 1000.0, tz=timezone.utc) for t in times]
         ax_eq.plot(ts, equity, color=color, alpha=0.35, linewidth=0.8)
@@ -195,8 +217,14 @@ def _spectrum_plot(
     worst = min(series, key=lambda s: s[4])
     for s, label_prefix, lw, alpha in [(best, "BEST", 2.0, 1.0), (worst, "WORST", 1.6, 0.9)]:
         ts = [datetime.fromtimestamp(t / 1000.0, tz=timezone.utc) for t in s[1]]
-        ax_eq.plot(ts, s[2], color=cmap(norm(s[4])), linewidth=lw, alpha=alpha,
-                   label=f"{label_prefix} trial {s[0]} ({s[4]:+.1f}%)")
+        ax_eq.plot(
+            ts,
+            s[2],
+            color=cmap(norm(s[4])),
+            linewidth=lw,
+            alpha=alpha,
+            label=f"{label_prefix} trial {s[0]} ({s[4]:+.1f}%)",
+        )
         ax_dd.plot(ts, s[3], color=cmap(norm(s[4])), linewidth=lw, alpha=alpha)
 
     ax_eq.set_title(f"{title} - Equity spectrum ({len(series)} trials)")
@@ -245,11 +273,17 @@ def main() -> int:
     out_dir = study_report_dir(args.output_root, args.study)
     trial_to_run: Dict[int, int] = {}
     objective = _build_objective(
-        db_path=args.db, symbol=args.symbol, interval=args.interval,
-        start_ts=args.start_ts, end_ts=args.end_ts,
-        initial_cash=args.initial_cash, fee_rate=args.fee_rate,
-        slippage_bps=args.slippage_bps, quote_order_qty_usdt=args.quote_order_qty_usdt,
-        max_cycles=args.max_cycles, trial_to_run=trial_to_run,
+        db_path=args.db,
+        symbol=args.symbol,
+        interval=args.interval,
+        start_ts=args.start_ts,
+        end_ts=args.end_ts,
+        initial_cash=args.initial_cash,
+        fee_rate=args.fee_rate,
+        slippage_bps=args.slippage_bps,
+        quote_order_qty_usdt=args.quote_order_qty_usdt,
+        max_cycles=args.max_cycles,
+        trial_to_run=trial_to_run,
     )
 
     # Optuna en SQLite separado para no contender con bt_runs.
@@ -274,19 +308,25 @@ def main() -> int:
 
     mapping_path = os.path.join(out_dir, "trial_to_run.json")
     with open(mapping_path, "w", encoding="utf-8") as fh:
-        json.dump({
-            "study_name": args.study,
-            "trials": {str(k): v for k, v in trial_to_run.items()},
-            "best_trial_number": study.best_trial.number,
-            "best_value": float(study.best_value),
-            "best_params": study.best_params,
-            "extreme_combos": extreme_combos,
-            "generated_at": _utc_iso(),
-        }, fh, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "study_name": args.study,
+                "trials": {str(k): v for k, v in trial_to_run.items()},
+                "best_trial_number": study.best_trial.number,
+                "best_value": float(study.best_value),
+                "best_params": study.best_params,
+                "extreme_combos": extreme_combos,
+                "generated_at": _utc_iso(),
+            },
+            fh,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     spectrum_path = os.path.join(out_dir, "spectrum.png")
     _spectrum_plot(
-        db_path=args.db, trial_to_run=trial_to_run,
+        db_path=args.db,
+        trial_to_run=trial_to_run,
         output_path=spectrum_path,
         title=f"{args.study} ({args.symbol}/{args.interval}, cash={args.initial_cash})",
     )

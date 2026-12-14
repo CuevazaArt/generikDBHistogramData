@@ -73,7 +73,7 @@ def setup(tmp_path):
 
 
 def test_deploy_entry_fill_to_in_position(setup):
-    db, client, runner, service, sch = setup
+    db, _client, runner, service, sch = setup
     sch.enqueue_symbols(["FOOUSDT"], start_ts_ms=int(time.time() * 1000) - 1000)
     service.start()
     service.tick_once()
@@ -147,7 +147,7 @@ def test_full_cycle_to_closed_win(setup):
 
 
 def test_manual_close_after_stall(setup):
-    db, client, runner, service, sch = setup
+    db, _client, runner, service, sch = setup
     sch.enqueue_symbols(["FOOUSDT"], start_ts_ms=int(time.time() * 1000) - 1000)
     service.start()
     service.tick_once()
@@ -168,7 +168,7 @@ def test_manual_close_after_stall(setup):
 
 
 def test_resource_monitoring_logging_in_service(setup):
-    db, client, runner, service, sch = setup
+    db, _client, _runner, service, _sch = setup
     service.config.resource_log_interval_seconds = 0.0
 
     service.tick_once()
