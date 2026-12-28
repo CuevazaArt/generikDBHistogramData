@@ -15,6 +15,9 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   CRATE_MANIFEST: crates/genericbt-core/Cargo.toml
 
+permissions:
+  contents: read
+
 jobs:
   linux:
     name: wheel linux-${{ matrix.target }} py${{ matrix.python-version }}

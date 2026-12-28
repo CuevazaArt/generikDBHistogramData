@@ -16,6 +16,9 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   PG_DSN: postgresql+psycopg://genericbt:genericbt@127.0.0.1:5432/genericbt
 
+permissions:
+  contents: read
+
 jobs:
   pg-tests:
     name: pg-tests (ubuntu, py3.11, postgres:16)

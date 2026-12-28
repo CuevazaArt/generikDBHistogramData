@@ -15,6 +15,9 @@ env:
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: lint (ruff + pre-commit)
